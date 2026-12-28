@@ -4,12 +4,14 @@ Which statements CUBRID accepts, and what this crate chooses because of it. Reco
 
 | Server | Cases | Driver and `csql` disagree | Tables left behind |
 |---|---|---|---|
-| 11.4.7.1995 | 99 | 0 | 0 |
-| 11.2.9.0866 | 99 | 0 | 0 |
-| 11.0.17.0452 | 99 | 0 | 0 |
-| 10.2.19.9052 | 99 | 0 | 0 |
+| 11.4.7.1995 | 105 | 2 | 0 |
+| 11.2.9.0866 | 105 | 2 | 0 |
+| 11.0.17.0452 | 105 | 2 | 0 |
+| 10.2.19.9052 | 105 | 2 | 0 |
 
 All servers were `cubrid/cubrid` containers with default parameters on Linux x86-64.
+
+The two cases that disagree are the same on every version: `bound-value-in-expression` and `bound-value-in-aggregate`. The statement works, but revision `5841c5e` of the driver returns the bytes of the value instead of the value, see [gaps](#gaps).
 
 ## Choices
 
@@ -43,18 +45,31 @@ Identifiers are written in backticks, and a backtick inside a name is doubled. P
 
 ## Server parameters
 
-Three parameters change how the server reads SQL. With `ansi_quotes=no`, `pipes_as_concat=no` and `no_backslash_escapes=no` on 11.4.7, `"name"` is a string and `'x' || 'y'` is a syntax error, while backticks and `CONCAT` keep working. Values are bound and never part of the statement text, so `no_backslash_escapes` does not affect them.
+Three parameters change how SQL is read. The probe runs with the defaults and has no case for them. They were checked on 11.4.7 and 10.2.19 with `csql`, which takes a parameter from its environment, so the server's configuration stays as it is:
+
+```bash
+docker exec -i CONTAINER env CUBRID_ANSI_QUOTES=no CUBRID_PIPES_AS_CONCAT=no CUBRID_NO_BACKSLASH_ESCAPES=no \
+    bash -lc 'exec csql -u dba testdb' <<'SQL'
+SELECT "name";
+SELECT 'x' || 'y';
+SELECT CONCAT('x', 'y') AS `a`;
+SELECT CHAR_LENGTH('a\nb');
+SQL
+```
+
+With `ansi_quotes=no`, `pipes_as_concat=no` and `no_backslash_escapes=no`, `"name"` is a string and `'x' || 'y'` is a syntax error, while backticks and `CONCAT` keep working. `'a\nb'` then has three characters instead of four. Values are bound and never part of the statement text, so `no_backslash_escapes` does not affect them.
 
 ## Differences between versions
 
-Accepted and rejected statements are the same on all four versions, except:
+Results are the same on all four versions, except:
 
 | Case | 11.4.7, 11.2.9 | 11.0.17, 10.2.19 |
 |---|---|---|
 | `quote-dot-in-one-identifier` | `` `dba.t` `` finds table `t` of `dba` | rejected; write `` `dba`.`t` `` |
-| `where-integer` | `WHERE 1` is rejected | accepted |
+| `where-integer`, `where-smallint-column`, `where-bound-value` | a number as a condition is rejected | accepted |
+| `count-star-type` | `COUNT(*)` is a `BIGINT` | an `INTEGER` |
 
-`COUNT(*)` is a `BIGINT` on 11.4.7 and 11.2.9 and an `INTEGER` on the older two. Error texts differ slightly between versions. The numbers do not.
+Error texts differ slightly between versions. The numbers do not.
 
 ## Gaps
 
@@ -63,12 +78,15 @@ Diesel gives a third-party backend no way to switch these off at compile time. T
 - a window frame, such as `frame_by(frame::Rows ..)`
 - `not(..)` as a value in a select list. In a filter it works.
 - a filter on a query without a table, such as `select(..).filter(..)`
+- a `Bool` column or value as a condition, such as `filter(flag)`, `filter(not(flag))` or `filter(true.into_sql::<Bool>())`, on 11.4.7 and 11.2.9 (`where-smallint-column`, `where-bound-value`). CUBRID has no boolean column type, so `Bool` is stored as `SMALLINT`, and the server wants a comparison there. Write `filter(flag.eq(true))` (`where-smallint-column-equals`).
+
+A selected expression with a bound value, such as `select(n + 1)` or `select(sum(n * 2))`, is accepted by the server but cannot be read with cubrid-rs revision `5841c5e` (`bound-value-in-expression`, `bound-value-in-aggregate`). The server announces no type for such a column and puts the type in front of each value, in two bytes. That revision reads one. [cubrid-rs#118](https://github.com/cubrid-lab/cubrid-rs/pull/118) reads both forms. Until the driver is updated, a type in the statement avoids the problem, as in `sql::<Integer>("n + CAST(").bind::<Integer, _>(1).sql(" AS INT)")`.
 
 `FOR UPDATE` works on the server, but Diesel exports no locking types to third-party backends, so `for_update()` does not compile. Use `sql_query` for it.
 
 ## Matrix
 
-Results on 11.4.7. Names of tables are shortened, so column numbers in error texts can be larger than the printed statement. A statement followed by `with [1]` was run with 1 bound to its placeholder. To reproduce the matrix, start a disposable server and run the command below. It exits with an error when a case could not be run, when both ways disagree or when a table is left behind.
+Results on 11.4.7. Names of tables are shortened, so column numbers in error texts can be larger than the printed statement. A statement followed by `with [1]` was run with 1 bound to its placeholder. To reproduce the matrix, start a disposable server and run the command below. It exits with an error when a case could not be run, when both ways disagree or when a table is left behind. With driver revision `5841c5e` it therefore ends with an error because of the two cases above.
 
 ```bash
 cd probes/dialect
@@ -77,14 +95,14 @@ cargo run -- cubrid://dba:@localhost:33000/testdb docker exec -i CONTAINER bash 
 
 | Case | Decides | Statement | Driver | csql |
 |---|---|---|---|---|
-| `returning-insert` | ReturningClause | `INSERT INTO t (n) VALUES (1) RETURNING id` | **rejected**: -493 Syntax: In line 1, column 40 before ' id' Syntax error: unexpected 'RETURNING', expecting ';' | same |
+| `returning-insert` | ReturningClause | `INSERT INTO t (n) VALUES (1) RETURNING id` | **rejected**: -493 Syntax: In line 1, column 43 before ' id' Syntax error: unexpected 'RETURNING', expecting ';' | same |
 | `returning-update` | ReturningClause | `UPDATE t SET n = 2 RETURNING n` | **rejected**: -493 Syntax: before '  RETURNING n' invalid relational operator | same |
-| `returning-delete` | ReturningClause | `DELETE FROM t RETURNING id` | **rejected**: -493 Syntax: In line 1, column 35 before END OF STATEMENT Syntax error: unexpected 'id', expecting ';' | same |
+| `returning-delete` | ReturningClause | `DELETE FROM t RETURNING id` | **rejected**: -493 Syntax: In line 1, column 38 before END OF STATEMENT Syntax error: unexpected 'id', expecting ';' | same |
 | `last-insert-id` | ReturningClause (replacement) | `SELECT LAST_INSERT_ID()` | accepted: [1] | same |
-| `on-conflict` | OnConflictClause | `INSERT INTO t (id, n) VALUES (1, 1) ON CONFLICT DO NOTHING` | **rejected**: -493 Syntax: In line 1, column 50 before ' DO NOTHING' Syntax error: unexpected 'CONFLICT', expecting DUPLICATE_ | same |
-| `on-conflict-target` | OnConflictClause | `INSERT INTO t (id, n) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET n = 2` | **rejected**: -493 Syntax: In line 1, column 50 before ' (id) DO UPDATE SET n = 2' Syntax error: unexpected 'CONFLICT', expecting DUPLICATE_ | same |
+| `on-conflict` | OnConflictClause | `INSERT INTO t (id, n) VALUES (1, 1) ON CONFLICT DO NOTHING` | **rejected**: -493 Syntax: In line 1, column 53 before ' DO NOTHING' Syntax error: unexpected 'CONFLICT', expecting DUPLICATE_ | same |
+| `on-conflict-target` | OnConflictClause | `INSERT INTO t (id, n) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET n = 2` | **rejected**: -493 Syntax: In line 1, column 53 before ' (id) DO UPDATE SET n = 2' Syntax error: unexpected 'CONFLICT', expecting DUPLICATE_ | same |
 | `on-duplicate-key` | OnConflictClause | `INSERT INTO t (id, n) VALUES (1, 5) ON DUPLICATE KEY UPDATE n = n + 10` | accepted: then [1, 11] | same |
-| `on-duplicate-key-values` | OnConflictClause | `INSERT INTO t (id, n) VALUES (1, 5) ON DUPLICATE KEY UPDATE n = VALUES(n)` | **rejected**: -493 Syntax: In line 1, column 75 before '(n)' Syntax error: unexpected 'VALUES', expecting DEFAULT | same |
+| `on-duplicate-key-values` | OnConflictClause | `INSERT INTO t (id, n) VALUES (1, 5) ON DUPLICATE KEY UPDATE n = VALUES(n)` | **rejected**: -493 Syntax: In line 1, column 78 before '(n)' Syntax error: unexpected 'VALUES', expecting DEFAULT | same |
 | `insert-ignore` | OnConflictClause | `INSERT IGNORE INTO t (id, n) VALUES (1, 5)` | **rejected**: -493 Syntax: In line 1, column 8 before ' INTO t (id, n) VALUES (1, 5)' Syntax error: unexpected 'IGNORE' | same |
 | `replace-into` | OnConflictClause | `REPLACE INTO t (id, n) VALUES (1, 5)` | accepted | same |
 | `default-keyword` | InsertWithDefaultKeyword | `INSERT INTO t (id, n) VALUES (DEFAULT, DEFAULT)` | accepted: then [1, 7] | same |
@@ -95,7 +113,7 @@ cargo run -- cubrid://dba:@localhost:33000/testdb docker exec -i CONTAINER bash 
 | `insert-default-only` | DefaultValueClauseForInsert | `INSERT INTO t DEFAULT` | accepted: then [1, 7] | same |
 | `multi-row-insert` | BatchInsertSupport | `INSERT INTO t (id, n) VALUES (1, 1), (2, DEFAULT), (3, NULL)` | accepted: then [1, 1] [2, NULL] [3, NULL] | same |
 | `insert-select` | insert from select | `INSERT INTO t (id, n) SELECT 1, 2` | accepted | same |
-| `update-from` | BatchUpdateSupport | `UPDATE t SET n = v.n FROM (SELECT 1 AS id, 9 AS n) AS v WHERE t.id = v.id` | **rejected**: -493 Syntax: In line 1, column 31 before ' (SELECT 1 AS id, 9 AS n) AS v WHERE t.id = v.id' Syntax error: unexpected 'FROM', expecting ';' | same |
+| `update-from` | BatchUpdateSupport | `UPDATE t SET n = v.n FROM (SELECT 1 AS id, 9 AS n) AS v WHERE t.id = v.id` | **rejected**: -493 Syntax: In line 1, column 34 before ' (SELECT 1 AS id, 9 AS n) AS v WHERE t.id = v.id' Syntax error: unexpected 'FROM', expecting ';' | same |
 | `update-join` | BatchUpdateSupport | `UPDATE t INNER JOIN u ON t.id = u.id SET t.n = u.n` | accepted: then [1, 9] | same |
 | `concat-pipes` | ConcatClause | `SELECT 'x' \|\| 'y'` | accepted: [xy] | same |
 | `concat-function` | ConcatClause | `SELECT CONCAT('x', 'y')` | accepted: [xy] | same |
@@ -122,15 +140,15 @@ cargo run -- cubrid://dba:@localhost:33000/testdb docker exec -i CONTAINER bash 
 | `limit-offset` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT 1 OFFSET 1` | accepted: [2] | same |
 | `limit-only` | SelectStatementSyntax | `SELECT id FROM t LIMIT 1` | accepted | same |
 | `limit-comma` | SelectStatementSyntax | `SELECT id FROM t LIMIT 1, 1` | accepted | same |
-| `offset-only` | SelectStatementSyntax | `SELECT id FROM t OFFSET 1` | **rejected**: -493 Syntax: In line 1, column 35 before END OF STATEMENT Syntax error: unexpected '1', expecting ';' | same |
+| `offset-only` | SelectStatementSyntax | `SELECT id FROM t OFFSET 1` | **rejected**: -493 Syntax: In line 1, column 38 before END OF STATEMENT Syntax error: unexpected '1', expecting ';' | same |
 | `limit-max-bigint` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT 9223372036854775807 OFFSET 1` | accepted: [2] [3] | same |
 | `limit-max-bigint-bound-offset` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT 9223372036854775807 OFFSET ? with [1]` | **rejected**: -458 Overflow occurred in addition context. | same |
 | `limit-half-bigint-bound-offset` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT 4611686018427387904 OFFSET ? with [1]` | accepted: [2] [3] | same |
 | `limit-and-offset-bound` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT ? OFFSET ? with [1, 1]` | accepted: [2] | same |
 | `delete-limit` | SelectStatementSyntax | `DELETE FROM t LIMIT 1` | accepted | same |
 | `for-update` | locking clause | `SELECT id FROM t FOR UPDATE` | accepted | same |
-| `for-update-skip-locked` | locking clause | `SELECT id FROM t FOR UPDATE SKIP LOCKED` | **rejected**: -493 Syntax: In line 1, column 39 before ' LOCKED' Syntax error: unexpected 'SKIP' | same |
-| `for-share` | locking clause | `SELECT id FROM t FOR SHARE` | **rejected**: -493 Syntax: In line 1, column 32 before END OF STATEMENT Syntax error: unexpected 'SHARE', expecting UPDATE | same |
+| `for-update-skip-locked` | locking clause | `SELECT id FROM t FOR UPDATE SKIP LOCKED` | **rejected**: -493 Syntax: In line 1, column 42 before ' LOCKED' Syntax error: unexpected 'SKIP' | same |
+| `for-share` | locking clause | `SELECT id FROM t FOR SHARE` | **rejected**: -493 Syntax: In line 1, column 35 before END OF STATEMENT Syntax error: unexpected 'SHARE', expecting UPDATE | same |
 | `select-distinct` | DISTINCT | `SELECT DISTINCT n FROM t` | accepted | same |
 | `union-parenthesized` | combinations | `(SELECT 1) UNION ALL (SELECT 2)` | accepted: [1] [2] | same |
 | `union-subselect` | combinations | `SELECT * FROM (SELECT 1) UNION SELECT * FROM (SELECT 2)` | accepted: [1] [2] | same |
@@ -149,15 +167,21 @@ cargo run -- cubrid://dba:@localhost:33000/testdb docker exec -i CONTAINER bash 
 | `literal-true` | Bool | `SELECT TRUE, FALSE` | accepted: [1, 0] | same |
 | `is-null-as-value` | Bool expressions in a select list | `SELECT NULL IS NULL` | accepted: [1] | same |
 | `where-integer` | Bool | `SELECT 1 FROM db_root WHERE 1` | **rejected**: -493 Syntax: operand must be logical expression. | same |
+| `where-smallint-column` | Bool | `SELECT id FROM t WHERE flag` | **rejected**: -493 Syntax: operand must be logical expression. | same |
+| `where-bound-value` | Bool | `SELECT 1 FROM db_root WHERE ? with [1]` | **rejected**: -493 Syntax: operand must be logical expression. | same |
+| `where-smallint-column-equals` | Bool | `SELECT id FROM t WHERE flag = ? with [1]` | accepted: [1] | same |
 | `where-bit-compare` | Bool | `SELECT 1 FROM db_root WHERE 1 = TRUE` | accepted: [1] | same |
-| `create-boolean` | Bool | `CREATE TABLE t (b BOOLEAN)` | **rejected**: -493 Syntax: In line 1, column 29 before END OF STATEMENT Syntax error: unexpected 'BOOLEAN' | same |
+| `create-boolean` | Bool | `CREATE TABLE t (b BOOLEAN)` | **rejected**: -493 Syntax: In line 1, column 32 before END OF STATEMENT Syntax error: unexpected 'BOOLEAN' | same |
 | `null-safe-equal` | IS NOT DISTINCT FROM | `SELECT 1 FROM db_root WHERE NULL <=> NULL` | accepted: [1] | same |
 | `is-not-distinct-from` | IS NOT DISTINCT FROM | `SELECT 1 FROM db_root WHERE NULL IS NOT DISTINCT FROM NULL` | **rejected**: -493 Syntax: In line 1, column 41 before ' FROM NULL' Syntax error: unexpected 'DISTINCT', expecting Null | same |
 | `like-escape` | LIKE ESCAPE | `SELECT 1 FROM db_root WHERE 'a%b' LIKE 'a!%b' ESCAPE '!'` | accepted: [1] | same |
 | `backslash-literal` | string literals | `SELECT 'a\b', CHAR_LENGTH('a\b')` | accepted: [a\b, 3] | same |
 | `count-star` | aggregates | `SELECT COUNT(*) FROM t` | accepted: [0] | same |
+| `count-star-type` | aggregates | `SELECT TYPEOF(COUNT(*)) FROM t` | accepted: [bigint] | same |
 | `group-by-having` | aggregates | `SELECT n, COUNT(id) FROM t GROUP BY n HAVING COUNT(id) > 0` | accepted | same |
 | `sum-type` | aggregates | `SELECT SUM(n), AVG(n), MAX(n) FROM t` | accepted: [3, 1.5, 2] | same |
+| `bound-value-in-expression` | values bound inside a selected expression | `SELECT n + ? FROM t ORDER BY id with [1]` | accepted: [<9 bytes>] [<9 bytes>] | differs, accepted: [2] [3] |
+| `bound-value-in-aggregate` | values bound inside a selected expression | `SELECT SUM(n * ?) FROM t with [2]` | accepted: [<9 bytes>] | differs, accepted: [6] |
 | `aggregate-filter` | AggregateFunctionExpressions | `SELECT COUNT(id) FILTER (WHERE n > 1) FROM t` | **rejected**: -493 Syntax: before '  FILTER (WHERE n > 1) FROM t' invalid relational operator | same |
 | `aggregate-order` | AggregateFunctionExpressions | `SELECT SUM(n ORDER BY id) FROM t` | **rejected**: -493 Syntax: In line 1, column 14 before ' BY id) FROM t' Syntax error: unexpected 'ORDER', expecting ')' | same |
 | `window-over` | window functions | `SELECT SUM(n) OVER (PARTITION BY id ORDER BY n) FROM t` | accepted | same |

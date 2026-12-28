@@ -350,6 +350,23 @@ $ 1 1
 @ where-integer | auto | Bool
 ? SELECT 1 FROM db_root WHERE 1
 
+@ where-smallint-column | auto | Bool
++ CREATE TABLE {t} (id INT PRIMARY KEY, flag SMALLINT)
++ INSERT INTO {t} (id, flag) VALUES (1, 1), (2, 0)
+? SELECT id FROM {t} WHERE flag
+- DROP TABLE {t}
+
+@ where-bound-value | auto | Bool
+? SELECT 1 FROM db_root WHERE ?
+$ 1
+
+@ where-smallint-column-equals | auto | Bool
++ CREATE TABLE {t} (id INT PRIMARY KEY, flag SMALLINT)
++ INSERT INTO {t} (id, flag) VALUES (1, 1), (2, 0)
+? SELECT id FROM {t} WHERE flag = ?
+$ 1
+- DROP TABLE {t}
+
 @ where-bit-compare | auto | Bool
 ? SELECT 1 FROM db_root WHERE 1 = TRUE
 
@@ -373,6 +390,11 @@ $ 1 1
 ? SELECT COUNT(*) FROM {t}
 - DROP TABLE {t}
 
+@ count-star-type | auto | aggregates
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT TYPEOF(COUNT(*)) FROM {t}
+- DROP TABLE {t}
+
 @ group-by-having | auto | aggregates
 + CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
 ? SELECT n, COUNT(id) FROM {t} GROUP BY n HAVING COUNT(id) > 0
@@ -382,6 +404,20 @@ $ 1 1
 + CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
 + INSERT INTO {t} (id, n) VALUES (1, 1), (2, 2)
 ? SELECT SUM(n), AVG(n), MAX(n) FROM {t}
+- DROP TABLE {t}
+
+@ bound-value-in-expression | auto | values bound inside a selected expression
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1), (2, 2)
+? SELECT n + ? FROM {t} ORDER BY id
+$ 1
+- DROP TABLE {t}
+
+@ bound-value-in-aggregate | auto | values bound inside a selected expression
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1), (2, 2)
+? SELECT SUM(n * ?) FROM {t}
+$ 2
 - DROP TABLE {t}
 
 @ aggregate-filter | auto | AggregateFunctionExpressions
