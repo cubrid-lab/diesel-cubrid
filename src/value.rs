@@ -54,7 +54,8 @@ impl<'a> CubridValue<'a> {
         self.value
     }
 
-    /// The type that the server declared for the column.
+    /// The type that the server declared for the column. It is [`DataType::Null`] for an
+    /// expression whose type depends on a bound value, such as `id + ?`.
     pub fn column_type(&self) -> DataType {
         self.column_type
     }
@@ -65,7 +66,11 @@ impl<'a> CubridValue<'a> {
         wanted: &str,
     ) -> Result<T, Box<dyn std::error::Error + Send + Sync>> {
         // The value itself may be private, so only its type is named.
-        Err(format!("cannot read a CUBRID {:?} column as {wanted}", self.column_type).into())
+        Err(match self.column_type {
+            DataType::Null => format!("cannot read this expression with a bound value as {wanted}"),
+            declared => format!("cannot read a CUBRID {declared:?} column as {wanted}"),
+        }
+        .into())
     }
 }
 

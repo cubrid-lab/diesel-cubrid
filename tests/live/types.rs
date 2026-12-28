@@ -310,15 +310,144 @@ fn dates_and_times() {
     assert!(matches!(fraction.execute(conn), Err(Error::SerializationError(_))));
 }
 
-/// A bound value that stands alone in a select list has no type on the server. The driver
-/// returns it undecoded, and this crate reports that instead of guessing.
+/// An expression whose type depends on a bound value has no column type on the server. Each
+/// value brings its own type instead.
 #[test]
 #[ignore = "needs CUBRID_TEST_URL"]
-fn a_bare_bound_value_in_a_select_list_is_an_error() {
+fn expressions_with_bound_values() {
     use diesel::IntoSql;
+    use diesel::dsl::{case_when, max, min, sql, sum};
+    use diesel::sql_types::{Bool, Nullable};
+
+    diesel::table! {
+        #[sql_name = "dc_expressions"]
+        e (id) {
+            id -> Integer,
+            small -> SmallInt,
+            big -> BigInt,
+            float -> Float,
+            double -> Double,
+            int -> Nullable<Integer>,
+            text -> Nullable<Text>,
+            bytes -> Nullable<Binary>,
+        }
+    }
+    let columns = "id INT PRIMARY KEY, small SMALLINT, big BIGINT, `float` FLOAT, \
+                   `double` DOUBLE, `int` INT, text VARCHAR(9), bytes BIT VARYING";
+    let _tables = Tables::create(&[("dc_expressions", columns)]);
     let conn = &mut connect();
-    let bare = diesel::select(7.into_sql::<Integer>()).get_result::<i32>(conn);
-    assert!(matches!(bare, Err(Error::DeserializationError(_))), "{bare:?}");
-    let compared = diesel::select(7.into_sql::<Integer>().eq(7)).get_result::<bool>(conn);
-    assert_eq!(compared, Ok(true));
+    diesel::insert_into(e::table)
+        .values(vec![
+            (
+                e::id.eq(1),
+                e::small.eq(10),
+                e::big.eq(i64::MAX - 1),
+                e::float.eq(1.5),
+                e::double.eq(2.5),
+                e::int.eq(None),
+                e::text.eq(None),
+                e::bytes.eq(None),
+            ),
+            (
+                e::id.eq(2),
+                e::small.eq(20),
+                e::big.eq(-1),
+                e::float.eq(0.5),
+                e::double.eq(0.5),
+                e::int.eq(Some(7)),
+                e::text.eq(Some("한")),
+                e::bytes.eq(Some(&[1_u8, 0][..])),
+            ),
+        ])
+        .execute(conn)
+        .unwrap();
+
+    // The column behind the expression shows that nothing was shifted.
+    let sorted = || e::table.order(e::id);
+    assert_eq!(sorted().select((e::id + 1, e::id)).load(conn), Ok(vec![(2, 1), (3, 2)]));
+    assert_eq!(sorted().select(e::id - 3).load(conn), Ok(vec![-2, -1]));
+    assert_eq!(sorted().select(e::id * 3).load(conn), Ok(vec![3, 6]));
+    assert_eq!(sorted().select(e::small / 3_i16).load(conn), Ok(vec![3_i16, 6]));
+    assert_eq!(sorted().select(e::big + 1_i64).load(conn), Ok(vec![i64::MAX, 0]));
+    assert_eq!(sorted().select(e::float + 1_f32).load(conn), Ok(vec![2.5_f32, 1.5]));
+    assert_eq!(sorted().select(e::double * 2_f64).load(conn), Ok(vec![5_f64, 1.0]));
+    assert_eq!(sorted().select(e::int + 1).load(conn), Ok(vec![None, Some(8)]));
+
+    let none = || e::table.filter(e::id.gt(9));
+    assert_eq!(e::table.select(sum(e::id * 2)).get_result(conn), Ok(Some(6_i64)));
+    assert_eq!(e::table.select(sum(e::int * 2)).get_result(conn), Ok(Some(14_i64)));
+    assert_eq!(none().select(sum(e::id * 2)).get_result(conn), Ok(None::<i64>));
+    assert_eq!(e::table.select(max(e::id + 1)).get_result(conn), Ok(Some(3)));
+    assert_eq!(none().select(max(e::id + 1)).get_result(conn), Ok(None::<i32>));
+    assert_eq!(e::table.select(min(e::int + 1)).get_result(conn), Ok(Some(8)));
+
+    let or_zero = sql::<Integer>("COALESCE(`int`, ").bind::<Integer, _>(0).sql(")");
+    assert_eq!(sorted().select(or_zero).load(conn), Ok(vec![0, 7]));
+    let or_x = sql::<Text>("COALESCE(text, ").bind::<Text, _>("x").sql(")");
+    assert_eq!(sorted().select(or_x).load(conn), Ok(vec!["x".to_owned(), "한".to_owned()]));
+    let or_empty = sql::<Text>("COALESCE(text, ").bind::<Text, _>("").sql(")");
+    assert_eq!(sorted().select(or_empty).load(conn), Ok(vec![String::new(), "한".to_owned()]));
+    let or_byte = sql::<Binary>("COALESCE(bytes, ").bind::<Binary, _>(vec![2_u8]).sql(")");
+    assert_eq!(sorted().select(or_byte).load(conn), Ok(vec![vec![2_u8], vec![1, 0]]));
+    let or_null = sql::<Nullable<Integer>>("COALESCE(`int`, ");
+    let or_null = or_null.bind::<Nullable<Integer>, _>(None::<i32>).sql(")");
+    assert_eq!(sorted().select(or_null).load(conn), Ok(vec![None, Some(7)]));
+
+    // A bound value on its own.
+    let bare = (7.into_sql::<Integer>(), "한".into_sql::<Text>(), true.into_sql::<Bool>());
+    assert_eq!(diesel::select(bare).get_result(conn), Ok((7, "한".to_owned(), true)));
+    assert_eq!(diesel::select(7.into_sql::<Integer>().eq(7)).get_result(conn), Ok(true));
+    let null = None::<i32>.into_sql::<Nullable<Integer>>();
+    assert_eq!(diesel::select(null).get_result(conn), Ok(None::<i32>));
+
+    // Still checked against the declared type. The server turns the numbers of a CASE that
+    // has a bound branch into text.
+    fn fails<T: std::fmt::Debug>(result: QueryResult<T>) {
+        assert!(matches!(result, Err(Error::DeserializationError(_))), "{result:?}");
+    }
+    fails(sorted().select(sql::<SmallInt>("id + ").bind::<Integer, _>(1)).load::<i16>(conn));
+    fails(sorted().select(sql::<Text>("id + ").bind::<Integer, _>(1)).load::<String>(conn));
+    let bound_branch = case_when(e::id.eq(1), e::id).otherwise(6);
+    fails(sorted().select(bound_branch).load::<i32>(conn));
+    let literals = case_when(e::id.eq(1), sql::<Integer>("5")).otherwise(sql::<Integer>("6"));
+    assert_eq!(sorted().select(literals).load(conn), Ok(vec![5, 6]));
+    let literal_branch = case_when(e::id.eq(1), e::id).otherwise(sql::<Integer>("6"));
+    assert_eq!(sorted().select(literal_branch).load(conn), Ok(vec![1, 6]));
+
+    // The driver does not tell a NUMERIC value of such an expression from text.
+    let numeric = sql::<Text>("CAST(1.25 AS NUMERIC(5, 2)) + ").bind::<Integer, _>(1);
+    assert_eq!(diesel::select(numeric).get_result(conn), Ok("2.25".to_owned()));
+}
+
+/// The server adds up in the type of the column, while Diesel promises a `BigInt`.
+#[test]
+#[ignore = "needs CUBRID_TEST_URL"]
+fn a_sum_overflows_in_the_type_of_the_column() {
+    use diesel::dsl::{sql, sum};
+    use diesel::sql_types::Nullable;
+
+    diesel::table! {
+        #[sql_name = "dc_sums"]
+        sums (id) {
+            id -> Integer,
+            small -> SmallInt,
+            int -> Integer,
+        }
+    }
+    let _tables = Tables::create(&[("dc_sums", "id INT PRIMARY KEY, small SMALLINT, `int` INT")]);
+    let conn = &mut connect();
+    let row = |id| (sums::id.eq(id), sums::small.eq(30_000), sums::int.eq(2_000_000_000));
+    diesel::insert_into(sums::table).values(vec![row(1), row(2)]).execute(conn).unwrap();
+
+    let results: [QueryResult<Option<i64>>; 2] = [
+        sums::table.select(sum(sums::small)).get_result(conn),
+        sums::table.select(sum(sums::int)).get_result(conn),
+    ];
+    for result in results {
+        assert!(result.unwrap_err().to_string().ends_with("(CUBRID error -458)"));
+    }
+    for (column, total) in [("small", 60_000_i64), ("`int`", 4_000_000_000)] {
+        let wide = sql::<Nullable<BigInt>>(&format!("SUM(CAST({column} AS BIGINT))"));
+        assert_eq!(sums::table.select(wide).get_result(conn), Ok(Some(total)));
+    }
 }

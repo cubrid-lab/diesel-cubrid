@@ -8,18 +8,19 @@ Status: pre-release. Released packages: none. Only combinations that were execut
 |---|---|
 | Diesel | 2.4.1 |
 | CUBRID server and broker | 11.4.7.1995 and 11.2.9.0866 (`cubrid/cubrid` containers, default parameters, `READ COMMITTED`) |
-| Driver | `cubrid-client` from cubrid-rs revision `5841c5e` |
+| Driver | `cubrid-client` from cubrid-rs revision `0e490ac` |
 | Rust | 1.88.0 and stable |
 | OS | Linux x86-64 |
 
-Other server versions are not supported yet. The dialect probe also ran on 11.0.17 and 10.2.19, but the test suite did not.
+Other server versions are not supported yet. The live tests also passed on 11.0.17.0452 and 10.2.19.9052, but CI does not run them there.
 
 | Capability | State | Evidence |
 |---|---|---|
 | Backend and dialect | Works | [DIALECT_EVIDENCE.md](DIALECT_EVIDENCE.md), [BACKEND_CONTRACT.md](BACKEND_CONTRACT.md) |
-| Queries: filters, joins, aliases, aggregates, `EXISTS`, `UNION` and similar, boxed queries, `LIMIT`, `OFFSET` | Works | `tests/live/crud.rs` |
+| Queries: filters, joins, aliases, aggregates, `EXISTS`, `UNION` and similar, boxed queries, `LIMIT`, `OFFSET` | Works, except the aggregates in the next row | `tests/live/crud.rs` |
+| Aggregate over an expression with a bound value, such as `sum(n + 1)`, grouped by an indexed column | **Wrong result without an error**: `NULL` or 0. The cause is in the server. Give the value a type. | [TYPES.md](TYPES.md#expressions-with-bound-values), `tests/live/crud.rs` |
 | Insert of one or many rows, insert from select, update, delete | Works | `tests/live/crud.rs` |
-| Types | Works for the listed types | [TYPES.md](TYPES.md), `tests/live/types.rs` |
+| Types | Works for the listed types. `sum` of `SMALLINT` and `INT` overflows in the type of the column. | [TYPES.md](TYPES.md), `tests/live/types.rs` |
 | Transactions and savepoints | Works | `tests/live/transactions.rs` |
 | Errors | Works | [ERROR_CODES.md](ERROR_CODES.md), `tests/live/errors.rs` |
 | Generated keys | Works through `last_insert_id` | [GENERATED_KEYS.md](GENERATED_KEYS.md), `tests/live/keys.rs` |
@@ -28,6 +29,8 @@ Other server versions are not supported yet. The dialect probe also ran on 11.0.
 | TLS, feature `tls` | Builds, not run | none |
 | `RETURNING`, `on_conflict`, batch update, `for_update()` | Compile error | doc tests, [DIALECT_EVIDENCE.md](DIALECT_EVIDENCE.md) |
 | Window frames, `not(..)` in a select list, a filter without a table | Not supported; compile, but the server reports a syntax error | [DIALECT_EVIDENCE.md](DIALECT_EVIDENCE.md#gaps) |
+| `Bool` column or value as a condition, such as `filter(flag)` | Not supported; compiles, but 11.2 and 11.4 report a syntax error. Write `filter(flag.eq(true))`. | [TYPES.md](TYPES.md#differences-to-know), `tests/live/crud.rs` |
+| `case_when` with a bound number as a branch | Not supported; compiles, but the result cannot be read | [TYPES.md](TYPES.md#expressions-with-bound-values), `tests/live/types.rs` |
 | `diesel` command-line tool | Not supported; it has no extension point for other backends | [FEASIBILITY.md](FEASIBILITY.md) |
 | Schema helper, async, upsert | Not started | #12, #14, #17 |
 

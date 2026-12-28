@@ -240,6 +240,78 @@ fn known_gaps_are_syntax_errors() {
     }
 }
 
+/// A `Bool` is stored as a `SMALLINT`. CUBRID 11.2 and 11.4 reject a number as a condition,
+/// 10.2 and 11.0 accept it. `docs/SUPPORT_MATRIX.md` says to compare instead.
+#[test]
+#[ignore = "needs CUBRID_TEST_URL"]
+fn a_boolean_as_a_condition_needs_a_comparison() {
+    use diesel::IntoSql;
+    use diesel::sql_types::Bool;
+    diesel::table! {
+        #[sql_name = "dc_flags"]
+        flags (id) {
+            id -> Integer,
+            flag -> Bool,
+        }
+    }
+    let _tables = Tables::create(&[("dc_flags", "id INT PRIMARY KEY, flag SMALLINT")]);
+    let conn = &mut connect();
+    let rows =
+        vec![(flags::id.eq(1), flags::flag.eq(true)), (flags::id.eq(2), flags::flag.eq(false))];
+    diesel::insert_into(flags::table).values(rows).execute(conn).unwrap();
+    let ids = || flags::table.select(flags::id).order(flags::id);
+
+    assert_eq!(ids().filter(flags::flag.eq(true)).load(conn), Ok(vec![1]));
+    assert_eq!(ids().filter(not(flags::flag.eq(true))).load(conn), Ok(vec![2]));
+    let results: [(QueryResult<Vec<i32>>, &[i32]); 3] = [
+        (ids().filter(flags::flag).load(conn), &[1]),
+        (ids().filter(not(flags::flag)).load(conn), &[2]),
+        (ids().filter(true.into_sql::<Bool>()).load(conn), &[1, 2]),
+    ];
+    for (result, accepted) in results {
+        match result {
+            Ok(ids) => assert_eq!(ids, accepted),
+            Err(error) => assert!(error.to_string().ends_with("(CUBRID error -493)"), "{error}"),
+        }
+    }
+}
+
+/// A server defect, seen on 10.2, 11.0, 11.2 and 11.4: when an index serves `GROUP BY`, an
+/// aggregate over an expression without a type ignores every row. A type avoids it.
+/// `docs/SUPPORT_MATRIX.md` warns about it.
+#[test]
+#[ignore = "needs CUBRID_TEST_URL"]
+fn known_gap_grouped_aggregates_over_bound_values() {
+    use diesel::dsl::{count, sql};
+    use diesel::sql_types::{Integer, Nullable};
+    diesel::table! {
+        #[sql_name = "dc_grouped"]
+        grouped (id) {
+            id -> Integer,
+            n -> Integer,
+        }
+    }
+    let _tables = Tables::create(&[("dc_grouped", "id INT PRIMARY KEY, n INT")]);
+    let conn = &mut connect();
+    let rows = vec![(grouped::id.eq(1), grouped::n.eq(5)), (grouped::id.eq(2), grouped::n.eq(7))];
+    diesel::insert_into(grouped::table).values(rows).execute(conn).unwrap();
+
+    // `id` has an index. The right answers are 6 and 8, and 1 and 1.
+    let by_id = || grouped::table.group_by(grouped::id).order(grouped::id);
+    assert_eq!(by_id().select(sum(grouped::n + 1)).load(conn), Ok(vec![None::<i64>, None]));
+    assert_eq!(by_id().select(count(grouped::n + 1)).load(conn), Ok(vec![0_i64, 0]));
+
+    let big_enough = by_id().select(grouped::id).having(sum(grouped::n + 1).gt(1));
+    assert_eq!(big_enough.load(conn), Ok(Vec::<i32>::new()));
+
+    // `n` has none.
+    let by_n = grouped::table.group_by(grouped::n).order(grouped::n);
+    assert_eq!(by_n.select(sum(grouped::n + 1)).load(conn), Ok(vec![Some(6_i64), Some(8)]));
+
+    let typed = sql::<Nullable<Integer>>("SUM(n + CAST(").bind::<Integer, _>(1).sql(" AS INT))");
+    assert_eq!(by_id().select(typed).load(conn), Ok(vec![Some(6), Some(8)]));
+}
+
 /// More rows than the driver fetches at once.
 #[test]
 #[ignore = "needs CUBRID_TEST_URL"]

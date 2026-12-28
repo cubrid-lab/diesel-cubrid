@@ -114,23 +114,24 @@ impl<'a> FromSqlRef<'a, Text, Cubrid> for &'a str {
     fn from_sql(value: &'a mut CubridValue<'_>) -> deserialize::Result<Self> {
         match value.value() {
             // The driver also carries NUMERIC and ENUM as text; only character columns count.
-            Value::String(v) if is_character(value) => Ok(v),
+            Value::String(v) if may_be_character(value) => Ok(v),
             _ => value.mismatch("text"),
         }
     }
 }
 
-fn is_character(value: &CubridValue<'_>) -> bool {
-    use cubrid_protocol::constants::DataType::{Char, NChar, String, VarNChar};
-    matches!(value.column_type(), Char | String | NChar | VarNChar)
+/// An expression with a bound value, such as `COALESCE(name, ?)`, has the column type `Null`.
+/// The driver does not say which type the server sent with the value, so a `NUMERIC` result
+/// of such an expression cannot be told from text.
+fn may_be_character(value: &CubridValue<'_>) -> bool {
+    use cubrid_protocol::constants::DataType::{Char, NChar, Null, String, VarNChar};
+    matches!(value.column_type(), Char | String | NChar | VarNChar | Null)
 }
 
 impl<'a> FromSqlRef<'a, Binary, Cubrid> for &'a [u8] {
     fn from_sql(value: &'a mut CubridValue<'_>) -> deserialize::Result<Self> {
-        use cubrid_protocol::constants::DataType::{Bit, VarBit};
         match value.value() {
-            // LOB locators and collections also arrive as bytes and are not content.
-            Value::Bytes(v) if matches!(value.column_type(), Bit | VarBit) => Ok(v),
+            Value::Bytes(v) => Ok(v),
             _ => value.mismatch("bytes"),
         }
     }
