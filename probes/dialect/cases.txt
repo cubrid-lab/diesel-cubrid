@@ -1,0 +1,531 @@
+# One case per block. Every case runs in its own session.
+#   @ id | mode | what the statement decides     mode: auto (autocommit) or tran (autocommit off)
+#   + setup statement                             must succeed
+#   ? probed statement                            the row of the evidence table
+#   $ integers bound to the probed statement, separated by spaces
+#   ! check statement                             run after the probe; its rows are recorded
+#   - cleanup statement                           must succeed
+# {t} and {u} are replaced with table names that are unique to the run.
+
+@ returning-insert | auto | ReturningClause
++ CREATE TABLE {t} (id INT AUTO_INCREMENT PRIMARY KEY, n INT)
+? INSERT INTO {t} (n) VALUES (1) RETURNING id
+- DROP TABLE {t}
+
+@ returning-update | auto | ReturningClause
++ CREATE TABLE {t} (id INT AUTO_INCREMENT PRIMARY KEY, n INT)
+? UPDATE {t} SET n = 2 RETURNING n
+- DROP TABLE {t}
+
+@ returning-delete | auto | ReturningClause
++ CREATE TABLE {t} (id INT AUTO_INCREMENT PRIMARY KEY, n INT)
+? DELETE FROM {t} RETURNING id
+- DROP TABLE {t}
+
+@ last-insert-id | auto | ReturningClause (replacement)
++ CREATE TABLE {t} (id INT AUTO_INCREMENT PRIMARY KEY, n INT)
++ INSERT INTO {t} (n) VALUES (1)
+? SELECT LAST_INSERT_ID()
+- DROP TABLE {t}
+
+@ on-conflict | auto | OnConflictClause
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? INSERT INTO {t} (id, n) VALUES (1, 1) ON CONFLICT DO NOTHING
+- DROP TABLE {t}
+
+@ on-conflict-target | auto | OnConflictClause
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? INSERT INTO {t} (id, n) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET n = 2
+- DROP TABLE {t}
+
+@ on-duplicate-key | auto | OnConflictClause
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1)
+? INSERT INTO {t} (id, n) VALUES (1, 5) ON DUPLICATE KEY UPDATE n = n + 10
+! SELECT id, n FROM {t}
+- DROP TABLE {t}
+
+@ on-duplicate-key-values | auto | OnConflictClause
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? INSERT INTO {t} (id, n) VALUES (1, 5) ON DUPLICATE KEY UPDATE n = VALUES(n)
+- DROP TABLE {t}
+
+@ insert-ignore | auto | OnConflictClause
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? INSERT IGNORE INTO {t} (id, n) VALUES (1, 5)
+- DROP TABLE {t}
+
+@ replace-into | auto | OnConflictClause
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? REPLACE INTO {t} (id, n) VALUES (1, 5)
+- DROP TABLE {t}
+
+@ default-keyword | auto | InsertWithDefaultKeyword
++ CREATE TABLE {t} (id INT AUTO_INCREMENT PRIMARY KEY, n INT DEFAULT 7)
+? INSERT INTO {t} (id, n) VALUES (DEFAULT, DEFAULT)
+! SELECT id, n FROM {t}
+- DROP TABLE {t}
+
+@ default-keyword-auto-increment | auto | InsertWithDefaultKeyword
++ CREATE TABLE {t} (id INT AUTO_INCREMENT, n INT)
+? INSERT INTO {t} (id, n) VALUES (DEFAULT, 1), (DEFAULT, 2)
+! SELECT id, n FROM {t} ORDER BY n
+- DROP TABLE {t}
+
+@ default-keyword-not-null-without-default | auto | InsertWithDefaultKeyword
++ CREATE TABLE {t} (id INT NOT NULL, n INT)
+? INSERT INTO {t} (id, n) VALUES (DEFAULT, 1)
+- DROP TABLE {t}
+
+@ insert-default-values | auto | DefaultValueClauseForInsert
++ CREATE TABLE {t} (id INT AUTO_INCREMENT PRIMARY KEY, n INT DEFAULT 7)
+? INSERT INTO {t} DEFAULT VALUES
+! SELECT id, n FROM {t}
+- DROP TABLE {t}
+
+@ insert-empty-values | auto | DefaultValueClauseForInsert
++ CREATE TABLE {t} (id INT AUTO_INCREMENT PRIMARY KEY, n INT DEFAULT 7)
+? INSERT INTO {t} () VALUES ()
+! SELECT id, n FROM {t}
+- DROP TABLE {t}
+
+@ insert-default-only | auto | DefaultValueClauseForInsert
++ CREATE TABLE {t} (id INT AUTO_INCREMENT PRIMARY KEY, n INT DEFAULT 7)
+? INSERT INTO {t} DEFAULT
+! SELECT id, n FROM {t}
+- DROP TABLE {t}
+
+@ multi-row-insert | auto | BatchInsertSupport
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? INSERT INTO {t} (id, n) VALUES (1, 1), (2, DEFAULT), (3, NULL)
+! SELECT id, n FROM {t} ORDER BY id
+- DROP TABLE {t}
+
+@ insert-select | auto | insert from select
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? INSERT INTO {t} (id, n) SELECT 1, 2
+- DROP TABLE {t}
+
+@ update-from | auto | BatchUpdateSupport
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1)
+? UPDATE {t} SET n = v.n FROM (SELECT 1 AS id, 9 AS n) AS v WHERE {t}.id = v.id
+- DROP TABLE {t}
+
+@ update-join | auto | BatchUpdateSupport
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ CREATE TABLE {u} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1)
++ INSERT INTO {u} (id, n) VALUES (1, 9)
+? UPDATE {t} INNER JOIN {u} ON {t}.id = {u}.id SET {t}.n = {u}.n
+! SELECT id, n FROM {t}
+- DROP TABLE {t}
+- DROP TABLE {u}
+
+@ concat-pipes | auto | ConcatClause
+? SELECT 'x' || 'y'
+
+@ concat-function | auto | ConcatClause
+? SELECT CONCAT('x', 'y')
+
+@ select-without-from | auto | EmptyFromClauseSyntax
+? SELECT 1
+
+@ where-without-from | auto | EmptyFromClauseSyntax
+? SELECT 1 WHERE 1 = 1
+
+@ exists-as-value | auto | ExistsSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT EXISTS (SELECT 1 FROM {t})
+- DROP TABLE {t}
+
+@ exists-in-parentheses-as-value | auto | ExistsSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT (EXISTS (SELECT 1 FROM {t}))
+- DROP TABLE {t}
+
+@ exists-in-parentheses-in-where | auto | ExistsSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT 1 FROM db_root WHERE NOT ((EXISTS (SELECT 1 FROM {t})))
+- DROP TABLE {t}
+
+@ exists-in-case | auto | ExistsSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT (CASE WHEN EXISTS (SELECT 1 FROM {t}) THEN 1 ELSE 0 END = 1)
+- DROP TABLE {t}
+
+@ exists-in-case-in-where | auto | ExistsSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT 1 FROM db_root WHERE NOT (CASE WHEN EXISTS (SELECT 1 FROM {t}) THEN 1 ELSE 0 END = 1)
+- DROP TABLE {t}
+
+@ exists-in-where | auto | ExistsSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT 1 FROM {t} WHERE EXISTS (SELECT 1 FROM {t})
+- DROP TABLE {t}
+
+@ not-in-parentheses-as-value | auto | Bool expressions in a select list
+? SELECT (NOT (1 = 1)), ((1 = 1) AND (1 = 2))
+
+@ comparison-as-value | auto | Bool expressions in a select list
+? SELECT 1 = 1, 1 = 2, NULL = 1
+
+@ logic-as-value | auto | Bool expressions in a select list
+? SELECT (1 = 1) AND (1 = 2), NOT (1 = 1), 1 IN (1, 2), 'a' LIKE 'a%'
+
+@ in-list | auto | ArrayComparison
+? SELECT 1 FROM db_root WHERE 1 IN (1, 2, 3)
+
+@ in-empty-list | auto | ArrayComparison
+? SELECT 1 FROM db_root WHERE 1 IN ()
+
+@ in-parenthesized-subquery | auto | ArrayComparison
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT 1 FROM {t} WHERE id IN (SELECT id FROM {t})
+- DROP TABLE {t}
+
+@ in-single-value | auto | ArrayComparison
+? SELECT 1 FROM db_root WHERE 1 IN (1)
+
+@ one-equals-zero | auto | filter for an empty list
+? SELECT 1 FROM db_root WHERE 1=0
+
+@ table-alias-as | auto | AliasSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT a.id FROM {t} AS a INNER JOIN {t} AS b ON a.id = b.id
+- DROP TABLE {t}
+
+@ parenthesized-join | auto | joins as Diesel nests them
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ CREATE TABLE {u} (id INT PRIMARY KEY, n INT)
+? SELECT {t}.id FROM ({t} INNER JOIN {u} ON ({t}.id = {u}.id))
+- DROP TABLE {t}
+- DROP TABLE {u}
+
+@ nested-parenthesized-join | auto | joins as Diesel nests them
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ CREATE TABLE {u} (id INT PRIMARY KEY, n INT)
+? SELECT {t}.id FROM (({t} INNER JOIN {u} ON ({t}.id = {u}.id)) LEFT OUTER JOIN {u} AS w ON (w.id = {t}.id))
+- DROP TABLE {t}
+- DROP TABLE {u}
+
+@ flat-join | auto | joins as Diesel nests them
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ CREATE TABLE {u} (id INT PRIMARY KEY, n INT)
+? SELECT {t}.id FROM {t} INNER JOIN {u} ON ({t}.id = {u}.id) LEFT OUTER JOIN {u} AS w ON (w.id = {t}.id)
+- DROP TABLE {t}
+- DROP TABLE {u}
+
+@ limit-offset | auto | SelectStatementSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1), (2, 2), (3, 3)
+? SELECT id FROM {t} ORDER BY id LIMIT 1 OFFSET 1
+- DROP TABLE {t}
+
+@ limit-only | auto | SelectStatementSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT id FROM {t} LIMIT 1
+- DROP TABLE {t}
+
+@ limit-comma | auto | SelectStatementSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT id FROM {t} LIMIT 1, 1
+- DROP TABLE {t}
+
+@ offset-only | auto | SelectStatementSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT id FROM {t} OFFSET 1
+- DROP TABLE {t}
+
+@ limit-max-bigint | auto | SelectStatementSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1), (2, 2), (3, 3)
+? SELECT id FROM {t} ORDER BY id LIMIT 9223372036854775807 OFFSET 1
+- DROP TABLE {t}
+
+@ limit-max-bigint-bound-offset | auto | SelectStatementSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1), (2, 2), (3, 3)
+? SELECT id FROM {t} ORDER BY id LIMIT 9223372036854775807 OFFSET ?
+$ 1
+- DROP TABLE {t}
+
+@ limit-half-bigint-bound-offset | auto | SelectStatementSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1), (2, 2), (3, 3)
+? SELECT id FROM {t} ORDER BY id LIMIT 4611686018427387904 OFFSET ?
+$ 1
+- DROP TABLE {t}
+
+@ limit-half-bigint-largest-offset | auto | SelectStatementSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1), (2, 2), (3, 3)
+? SELECT id FROM {t} ORDER BY id LIMIT 4611686018427387904 OFFSET ?
+$ 4611686018427387903
+- DROP TABLE {t}
+
+@ limit-half-bigint-offset-too-large | auto | SelectStatementSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1), (2, 2), (3, 3)
+? SELECT id FROM {t} ORDER BY id LIMIT 4611686018427387904 OFFSET ?
+$ 4611686018427387904
+- DROP TABLE {t}
+
+@ limit-and-offset-bound | auto | SelectStatementSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1), (2, 2), (3, 3)
+? SELECT id FROM {t} ORDER BY id LIMIT ? OFFSET ?
+$ 1 1
+- DROP TABLE {t}
+
+@ delete-limit | auto | SelectStatementSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? DELETE FROM {t} LIMIT 1
+- DROP TABLE {t}
+
+@ for-update | tran | locking clause
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT id FROM {t} FOR UPDATE
+- DROP TABLE {t}
+
+@ for-update-skip-locked | tran | locking clause
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT id FROM {t} FOR UPDATE SKIP LOCKED
+- DROP TABLE {t}
+
+@ for-share | tran | locking clause
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT id FROM {t} FOR SHARE
+- DROP TABLE {t}
+
+@ select-distinct | auto | DISTINCT
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT DISTINCT n FROM {t}
+- DROP TABLE {t}
+
+@ union-parenthesized | auto | combinations
+? (SELECT 1) UNION ALL (SELECT 2)
+
+@ union-subselect | auto | combinations
+? SELECT * FROM (SELECT 1) UNION SELECT * FROM (SELECT 2)
+
+@ except | auto | combinations
+? (SELECT 1) EXCEPT (SELECT 2)
+
+@ intersect | auto | combinations
+? (SELECT 1) INTERSECT (SELECT 1)
+
+@ quote-double | auto | identifier quoting
++ CREATE TABLE {t} ("select" INT, "from" INT)
+? INSERT INTO "{t}" ("select", "from") VALUES (1, 2)
+- DROP TABLE {t}
+
+@ quote-backtick | auto | identifier quoting
++ CREATE TABLE {t} (`select` INT, `from` INT)
+? INSERT INTO `{t}` (`select`, `from`) VALUES (1, 2)
+- DROP TABLE {t}
+
+@ quote-embedded-double | auto | identifier quoting
+? SELECT 1 AS "a""b"
+
+@ quote-embedded-backtick | auto | identifier quoting
+? SELECT 1 AS `a``b`
+
+@ quote-backtick-in-double | auto | identifier quoting
+? SELECT 1 AS "a`b"
+
+@ quote-double-in-backtick | auto | identifier quoting
+? SELECT 1 AS `a"b`
+
+@ quote-case | auto | identifier quoting
++ CREATE TABLE {t} ("MixedCase" INT)
+? SELECT "mixedcase" FROM {t}
+- DROP TABLE {t}
+
+@ quote-qualified | auto | identifier quoting
++ CREATE TABLE {t} (id INT)
+? SELECT `{t}`.`id` FROM `dba`.`{t}`
+- DROP TABLE {t}
+
+@ quote-dot-in-one-identifier | auto | identifier quoting
++ CREATE TABLE {t} (id INT)
+? SELECT id FROM `dba.{t}`
+- DROP TABLE {t}
+
+@ cast-boolean | auto | Bool
+? SELECT CAST(1 AS BOOLEAN)
+
+@ literal-true | auto | Bool
+? SELECT TRUE, FALSE
+
+@ is-null-as-value | auto | Bool expressions in a select list
+? SELECT NULL IS NULL
+
+@ where-integer | auto | Bool
+? SELECT 1 FROM db_root WHERE 1
+
+@ where-smallint-column | auto | Bool
++ CREATE TABLE {t} (id INT PRIMARY KEY, flag SMALLINT)
++ INSERT INTO {t} (id, flag) VALUES (1, 1), (2, 0)
+? SELECT id FROM {t} WHERE flag
+- DROP TABLE {t}
+
+@ where-bound-value | auto | Bool
+? SELECT 1 FROM db_root WHERE ?
+$ 1
+
+@ where-smallint-column-equals | auto | Bool
++ CREATE TABLE {t} (id INT PRIMARY KEY, flag SMALLINT)
++ INSERT INTO {t} (id, flag) VALUES (1, 1), (2, 0)
+? SELECT id FROM {t} WHERE flag = ?
+$ 1
+- DROP TABLE {t}
+
+@ where-bit-compare | auto | Bool
+? SELECT 1 FROM db_root WHERE 1 = TRUE
+
+@ create-boolean | auto | Bool
+? CREATE TABLE {t} (b BOOLEAN)
+
+@ null-safe-equal | auto | IS NOT DISTINCT FROM
+? SELECT 1 FROM db_root WHERE NULL <=> NULL
+
+@ is-not-distinct-from | auto | IS NOT DISTINCT FROM
+? SELECT 1 FROM db_root WHERE NULL IS NOT DISTINCT FROM NULL
+
+@ like-escape | auto | LIKE ESCAPE
+? SELECT 1 FROM db_root WHERE 'a%b' LIKE 'a!%b' ESCAPE '!'
+
+@ backslash-literal | auto | string literals
+? SELECT 'a\b', CHAR_LENGTH('a\b')
+
+@ count-star | auto | aggregates
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT COUNT(*) FROM {t}
+- DROP TABLE {t}
+
+@ count-star-type | auto | aggregates
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT TYPEOF(COUNT(*)) FROM {t}
+- DROP TABLE {t}
+
+@ group-by-having | auto | aggregates
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT n, COUNT(id) FROM {t} GROUP BY n HAVING COUNT(id) > 0
+- DROP TABLE {t}
+
+@ sum-type | auto | aggregates
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1), (2, 2)
+? SELECT SUM(n), AVG(n), MAX(n) FROM {t}
+- DROP TABLE {t}
+
+@ bound-value-in-expression | auto | values bound inside a selected expression
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1), (2, 2)
+? SELECT n + ? FROM {t} ORDER BY id
+$ 1
+- DROP TABLE {t}
+
+@ bound-value-in-aggregate | auto | values bound inside a selected expression
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1), (2, 2)
+? SELECT SUM(n * ?) FROM {t}
+$ 2
+- DROP TABLE {t}
+
+@ aggregate-filter | auto | AggregateFunctionExpressions
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT COUNT(id) FILTER (WHERE n > 1) FROM {t}
+- DROP TABLE {t}
+
+@ aggregate-order | auto | AggregateFunctionExpressions
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT SUM(n ORDER BY id) FROM {t}
+- DROP TABLE {t}
+
+@ window-over | auto | window functions
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT SUM(n) OVER (PARTITION BY id ORDER BY n) FROM {t}
+- DROP TABLE {t}
+
+@ window-empty-over | auto | BuiltInWindowFunctionRequireOrder
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT ROW_NUMBER() OVER () FROM {t}
+- DROP TABLE {t}
+
+@ window-rank-empty-over | auto | BuiltInWindowFunctionRequireOrder
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT RANK() OVER () FROM {t}
+- DROP TABLE {t}
+
+@ window-frame-rows | auto | WindowFrameClauseGroupSupport
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT SUM(n) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM {t}
+- DROP TABLE {t}
+
+@ window-frame-groups | auto | WindowFrameClauseGroupSupport
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT SUM(n) OVER (ORDER BY id GROUPS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM {t}
+- DROP TABLE {t}
+
+@ window-frame-exclude | auto | WindowFrameExclusionSupport
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
+? SELECT SUM(n) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW EXCLUDE TIES) FROM {t}
+- DROP TABLE {t}
+
+@ named-parameter | auto | SqlFunctionParameterNotation
+? SELECT CONCAT(a => 'x', b => 'y')
+
+@ savepoint-rollback | tran | savepoints
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1)
++ SAVEPOINT diesel_savepoint_1
++ INSERT INTO {t} (id, n) VALUES (2, 2)
+? ROLLBACK TO SAVEPOINT diesel_savepoint_1
+! SELECT id FROM {t} ORDER BY id
+- DROP TABLE {t}
+
+@ savepoint-release | tran | savepoints
++ SAVEPOINT diesel_savepoint_1
+? RELEASE SAVEPOINT diesel_savepoint_1
+
+@ savepoint-same-name | tran | savepoints
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ SAVEPOINT diesel_savepoint_1
++ INSERT INTO {t} (id, n) VALUES (1, 1)
++ SAVEPOINT diesel_savepoint_1
++ INSERT INTO {t} (id, n) VALUES (2, 2)
+? ROLLBACK TO SAVEPOINT diesel_savepoint_1
+! SELECT id FROM {t} ORDER BY id
+- DROP TABLE {t}
+
+@ savepoint-twice | tran | savepoints
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ SAVEPOINT diesel_savepoint_1
++ INSERT INTO {t} (id, n) VALUES (1, 1)
++ ROLLBACK TO SAVEPOINT diesel_savepoint_1
++ INSERT INTO {t} (id, n) VALUES (2, 2)
+? ROLLBACK TO SAVEPOINT diesel_savepoint_1
+! SELECT id FROM {t} ORDER BY id
+- DROP TABLE {t}
+
+@ savepoint-unknown | tran | savepoints
+? ROLLBACK TO SAVEPOINT never_created
+
+@ begin | auto | transactions
+? BEGIN
+
+@ start-transaction | auto | transactions
+? START TRANSACTION
+
+@ ddl-rollback | tran | transactional DDL
++ CREATE TABLE {t} (id INT PRIMARY KEY)
+? ROLLBACK
+! SELECT COUNT(*) FROM db_class WHERE class_name = '{t}'
+
+@ multiple-statements | auto | batch_execute
++ CREATE TABLE {t} (id INT PRIMARY KEY)
+? INSERT INTO {t} (id) VALUES (1); INSERT INTO {t} (id) VALUES (2)
+! SELECT id FROM {t} ORDER BY id
+- DROP TABLE {t}

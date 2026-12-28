@@ -1,0 +1,12 @@
+# Research tool, not part of the diesel-cubrid crate and never published.
+[package]
+name = "dialect-probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+cubrid-client = { git = "https://github.com/cubrid-lab/cubrid-rs", rev = "0e490ac31c4c77f38c8cd5a9cd369e9f5ab6bd2d" }
+cubrid-protocol = { git = "https://github.com/cubrid-lab/cubrid-rs", rev = "0e490ac31c4c77f38c8cd5a9cd369e9f5ab6bd2d" }
