@@ -223,9 +223,9 @@ fn json_reads_as_text() {
     }
     let _tables = Tables::create(&[("dc_json", "id INT PRIMARY KEY, body JSON")]);
     let conn = &mut connect();
-    let row = (json::id.eq(1), json::body.eq(r#"{"a": "값"}"#));
+    let row = (json::id.eq(1), json::body.eq(r#"{"a": 1}"#));
     diesel::insert_into(json::table).values(row).execute(conn).unwrap();
-    assert_eq!(json::table.select(json::body).first(conn), Ok(r#"{"a":"값"}"#.to_owned()));
+    assert_eq!(json::table.select(json::body).first(conn), Ok(r#"{"a":1}"#.to_owned()));
 }
 
 /// `CONCAT` and `||` both return NULL when one side is NULL.

@@ -2,7 +2,7 @@
 
 ## Mapping
 
-Verified by `tests/live/types.rs` on 11.4.7.1995 and 11.2.9.0866, with `NULL` and boundary values.
+Verified by `tests/live/types.rs` on 11.4.7.1995 and 11.2.9.0866, with `NULL` and boundary values, on databases with the locales `en_US.utf8` and `en_US` (ISO-8859-1).
 
 | Diesel | Rust | Column | Driver value |
 |---|---|---|---|
@@ -29,7 +29,7 @@ Reading widens where nothing can be lost: `i64` also reads `SMALLINT` and `INT`,
 - **`TIME`:** it stores whole seconds. A fraction is an error.
 - **`DATETIME`:** it stores milliseconds. Smaller digits are cut.
 - **Trailing spaces:** a `CHAR(n)` column pads its values with spaces.
-- **`JSON`:** the broker announces it as a character type, so a `JSON` column reads and writes as `Text`. The server normalizes spacing. There is no mapping to a JSON type yet.
+- **`JSON`:** the broker announces it as a character type, so a `JSON` column reads and writes as `Text`. The server normalizes spacing. On a database that was not created with a UTF-8 locale, the server changes text outside ASCII in it. There is no mapping to a JSON type yet.
 - **Bare bound value:** a bound value that stands alone in a select list, as in `select(7.into_sql::<Integer>())`, has no type on the server and is a deserialization error. Inside an expression or a filter it works.
 
 ## Not supported
