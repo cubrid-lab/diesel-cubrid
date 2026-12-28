@@ -1,17 +1,15 @@
 # SQL dialect evidence
 
-Which statements CUBRID accepts, and what this crate chooses because of it. Recorded 2026-12-28 with [`probes/dialect`](../probes/dialect), which runs every case of `cases.txt` twice: through `cubrid-client` (cubrid-rs revision `5841c5e`) and through the server's own `csql`. "Agree" means the same rows, or the same error text apart from the error number, which only the driver reports. Numbers must have the same digits, except `FLOAT` and `DOUBLE`, which `csql` rounds.
+Which statements CUBRID accepts, and what this crate chooses because of it. Recorded 2026-12-28 with [`probes/dialect`](../probes/dialect), which runs every case of `cases.txt` twice: through `cubrid-client` (cubrid-rs revision `0e490ac`) and through the server's own `csql`. "Agree" means the same rows, or the same error text apart from the error number, which only the driver reports. Numbers must have the same digits, except `FLOAT` and `DOUBLE`, which `csql` rounds.
 
 | Server | Cases | Driver and `csql` disagree | Tables left behind |
 |---|---|---|---|
-| 11.4.7.1995 | 105 | 2 | 0 |
-| 11.2.9.0866 | 105 | 2 | 0 |
-| 11.0.17.0452 | 105 | 2 | 0 |
-| 10.2.19.9052 | 105 | 2 | 0 |
+| 11.4.7.1995 | 105 | 0 | 0 |
+| 11.2.9.0866 | 105 | 0 | 0 |
+| 11.0.17.0452 | 105 | 0 | 0 |
+| 10.2.19.9052 | 105 | 0 | 0 |
 
 All servers were `cubrid/cubrid` containers with default parameters on Linux x86-64.
-
-The two cases that disagree are the same on every version: `bound-value-in-expression` and `bound-value-in-aggregate`. The statement works, but revision `5841c5e` of the driver returns the bytes of the value instead of the value, see [gaps](#gaps).
 
 ## Choices
 
@@ -80,13 +78,13 @@ Diesel gives a third-party backend no way to switch these off at compile time. T
 - a filter on a query without a table, such as `select(..).filter(..)`
 - a `Bool` column or value as a condition, such as `filter(flag)`, `filter(not(flag))` or `filter(true.into_sql::<Bool>())`, on 11.4.7 and 11.2.9 (`where-smallint-column`, `where-bound-value`). CUBRID has no boolean column type, so `Bool` is stored as `SMALLINT`, and the server wants a comparison there. Write `filter(flag.eq(true))` (`where-smallint-column-equals`).
 
-A selected expression with a bound value, such as `select(n + 1)` or `select(sum(n * 2))`, is accepted by the server but cannot be read with cubrid-rs revision `5841c5e` (`bound-value-in-expression`, `bound-value-in-aggregate`). The server announces no type for such a column and puts the type in front of each value, in two bytes. That revision reads one. [cubrid-rs#118](https://github.com/cubrid-lab/cubrid-rs/pull/118) reads both forms. Until the driver is updated, a type in the statement avoids the problem, as in `sql::<Integer>("n + CAST(").bind::<Integer, _>(1).sql(" AS INT)")`.
+A selected expression with a bound value, such as `select(n + 1)` or `select(sum(n * 2))`, needs cubrid-rs revision `0e490ac` or later (`bound-value-in-expression`, `bound-value-in-aggregate`). The server announces no type for such a column and puts the type in front of each value. Before [cubrid-rs#118](https://github.com/cubrid-lab/cubrid-rs/pull/118) the driver returned the bytes of the value instead of the value.
 
 `FOR UPDATE` works on the server, but Diesel exports no locking types to third-party backends, so `for_update()` does not compile. Use `sql_query` for it.
 
 ## Matrix
 
-Results on 11.4.7. Names of tables are shortened, so column numbers in error texts can be larger than the printed statement. A statement followed by `with [1]` was run with 1 bound to its placeholder. To reproduce the matrix, start a disposable server and run the command below. It exits with an error when a case could not be run, when both ways disagree or when a table is left behind. With driver revision `5841c5e` it therefore ends with an error because of the two cases above.
+Results on 11.4.7. Names of tables are shortened, so column numbers in error texts can be larger than the printed statement. A statement followed by `with [1]` was run with 1 bound to its placeholder. To reproduce the matrix, start a disposable server and run the command below. It exits with an error when a case could not be run, when both ways disagree or when a table is left behind.
 
 ```bash
 cd probes/dialect
@@ -180,8 +178,8 @@ cargo run -- cubrid://dba:@localhost:33000/testdb docker exec -i CONTAINER bash 
 | `count-star-type` | aggregates | `SELECT TYPEOF(COUNT(*)) FROM t` | accepted: [bigint] | same |
 | `group-by-having` | aggregates | `SELECT n, COUNT(id) FROM t GROUP BY n HAVING COUNT(id) > 0` | accepted | same |
 | `sum-type` | aggregates | `SELECT SUM(n), AVG(n), MAX(n) FROM t` | accepted: [3, 1.5, 2] | same |
-| `bound-value-in-expression` | values bound inside a selected expression | `SELECT n + ? FROM t ORDER BY id with [1]` | accepted: [<9 bytes>] [<9 bytes>] | differs, accepted: [2] [3] |
-| `bound-value-in-aggregate` | values bound inside a selected expression | `SELECT SUM(n * ?) FROM t with [2]` | accepted: [<9 bytes>] | differs, accepted: [6] |
+| `bound-value-in-expression` | values bound inside a selected expression | `SELECT n + ? FROM t ORDER BY id with [1]` | accepted: [2] [3] | same |
+| `bound-value-in-aggregate` | values bound inside a selected expression | `SELECT SUM(n * ?) FROM t with [2]` | accepted: [6] | same |
 | `aggregate-filter` | AggregateFunctionExpressions | `SELECT COUNT(id) FILTER (WHERE n > 1) FROM t` | **rejected**: -493 Syntax: before '  FILTER (WHERE n > 1) FROM t' invalid relational operator | same |
 | `aggregate-order` | AggregateFunctionExpressions | `SELECT SUM(n ORDER BY id) FROM t` | **rejected**: -493 Syntax: In line 1, column 14 before ' BY id) FROM t' Syntax error: unexpected 'ORDER', expecting ')' | same |
 | `window-over` | window functions | `SELECT SUM(n) OVER (PARTITION BY id ORDER BY n) FROM t` | accepted | same |
