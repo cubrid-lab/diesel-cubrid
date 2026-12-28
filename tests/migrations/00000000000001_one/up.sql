@@ -1,0 +1,2 @@
+CREATE TABLE dc_mig_one (id INT PRIMARY KEY);
+INSERT INTO dc_mig_one VALUES (1);

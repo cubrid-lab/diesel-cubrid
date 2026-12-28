@@ -1,6 +1,6 @@
 # Working on diesel-cubrid
 
-Read the PRD, feasibility findings, roadmap and local contributor guide before changing behavior. This planning baseline contains documents only. Implementation, tests, CI and releases start under separately authorized work items.
+Read the PRD, feasibility findings, roadmap and local contributor guide before changing behavior. Releases start under separately authorized work items. [Development setup](docs/DEVELOPMENT_SETUP.md) lists the checks to run.
 
 Preserve the project boundary: this is a backend for Diesel, not a separate ORM. Keep Diesel's public API and user experience. Where CUBRID cannot honor a Diesel contract, record the gap and fail explicitly.
 

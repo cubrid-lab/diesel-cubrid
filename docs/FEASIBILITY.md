@@ -1,5 +1,7 @@
 # Feasibility findings
 
+> This is the record from before the first implementation. For verified results see [SUPPORT_MATRIX.md](SUPPORT_MATRIX.md) and the pages it links. Two statements below no longer hold: `cubrid-client` binds parameters on the server since cubrid-rs revision `5841c5e` or earlier, and the pool, statement and cancellation defects listed there are closed.
+
 Recorded 2026-12-10 from reading Diesel 2.4.1 (tag `v2.4.1`, commit `2010fbd64a768bab9fb01882c35f59e5abc1d855`) and from manual statements run in `csql` on CUBRID 11.4.6 (build 11.4.6.1963-0e7d3c1, `cubrid/cubrid:11.4`, disposable database). These are planning observations, not driver evidence: no Diesel code, `cubrid-rs` call or CUBRID connection from this repository has run. Each row names the work item that must turn it into a verified result.
 
 ## Diesel extension contract

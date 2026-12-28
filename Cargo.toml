@@ -1,0 +1,38 @@
+[package]
+name = "diesel-cubrid"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+description = "CUBRID backend for the Diesel ORM"
+license = "MIT"
+repository = "https://github.com/cubrid-lab/diesel-cubrid"
+keywords = ["diesel", "cubrid", "database", "orm", "sql"]
+categories = ["database"]
+# The cubrid-rs crates are not on crates.io yet, so this crate cannot be published.
+publish = false
+
+[dependencies]
+# Diesel may change its backend API in every minor release, so exactly one minor is allowed.
+diesel = { version = "~2.4.1", default-features = false, features = [
+    "std",
+    "32-column-tables",
+    "i-implement-a-third-party-backend-and-opt-into-breaking-changes",
+] }
+chrono = { version = "0.4.20", default-features = false, features = ["std"], optional = true }
+cubrid-client = { git = "https://github.com/cubrid-lab/cubrid-rs", rev = "5841c5e10f7f5f99f765f66ca89edacc01199813" }
+cubrid-protocol = { git = "https://github.com/cubrid-lab/cubrid-rs", rev = "5841c5e10f7f5f99f765f66ca89edacc01199813" }
+
+[features]
+default = []
+# `chrono` types for DATE, TIME, TIMESTAMP and DATETIME columns.
+chrono = ["dep:chrono", "diesel/chrono"]
+# Connection pools through `diesel::r2d2`.
+r2d2 = ["diesel/r2d2"]
+# TLS to brokers that run with SSL=ON.
+tls = ["cubrid-client/tls"]
+
+[dev-dependencies]
+diesel_migrations = "~2.4.0"
+
+[workspace]
+exclude = ["probes/dialect"]
