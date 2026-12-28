@@ -1,13 +1,13 @@
 # SQL dialect evidence
 
-Which statements CUBRID accepts, and what this crate chooses because of it. Recorded 2026-12-28 with [`probes/dialect`](../probes/dialect), which runs every case of `cases.txt` twice: through `cubrid-client` (cubrid-rs revision `5841c5e`) and through the server's own `csql`.
+Which statements CUBRID accepts, and what this crate chooses because of it. Recorded 2026-12-28 with [`probes/dialect`](../probes/dialect), which runs every case of `cases.txt` twice: through `cubrid-client` (cubrid-rs revision `5841c5e`) and through the server's own `csql`. "Agree" means the same rows, or the same error text apart from the error number, which only the driver reports.
 
 | Server | Cases | Driver and `csql` disagree | Tables left behind |
 |---|---|---|---|
-| 11.4.7.1995 | 96 | 0 | 0 |
-| 11.2.9.0866 | 96 | 0 | 0 |
-| 11.0.17.0452 | 96 | 0 | 0 |
-| 10.2.19.9052 | 96 | 0 | 0 |
+| 11.4.7.1995 | 99 | 0 | 0 |
+| 11.2.9.0866 | 99 | 0 | 0 |
+| 11.0.17.0452 | 99 | 0 | 0 |
+| 10.2.19.9052 | 99 | 0 | 0 |
 
 All servers were `cubrid/cubrid` containers with default parameters on Linux x86-64.
 
@@ -39,7 +39,7 @@ Each row is one associated type of Diesel's `SqlDialect`. The last column names 
 
 Identifiers are written in backticks, and a backtick inside a name is doubled. Placeholders are `?`.
 
-`OFFSET` alone is rejected, so the query builder adds `LIMIT 4611686018427387904` (2^62). The server adds offset and limit, and with the largest `BIGINT` as the limit an ordered query that binds its offset failed on 11.4.7 with `-458 Overflow occurred in addition context`.
+`OFFSET` alone is rejected, so the query builder adds `LIMIT 4611686018427387904` (2^62). The server adds offset and limit. With the largest `BIGINT` as the limit, an ordered query that binds its offset fails with `-458 Overflow occurred in addition context` (`limit-max-bigint-bound-offset`), and 2^62 works (`limit-half-bigint-bound-offset`).
 
 ## Server parameters
 
@@ -53,9 +53,8 @@ Accepted and rejected statements are the same on all four versions, except:
 |---|---|---|
 | `quote-dot-in-one-identifier` | `` `dba.t` `` finds table `t` of `dba` | rejected; write `` `dba`.`t` `` |
 | `where-integer` | `WHERE 1` is rejected | accepted |
-| `count-star` | `COUNT(*)` is a `BIGINT` | `INTEGER` |
 
-Error texts differ slightly between versions. The numbers do not.
+`COUNT(*)` is a `BIGINT` on 11.4.7 and 11.2.9 and an `INTEGER` on the older two. Error texts differ slightly between versions. The numbers do not.
 
 ## Gaps
 
@@ -69,93 +68,96 @@ Diesel gives a third-party backend no way to switch these off at compile time. T
 
 ## Matrix
 
-Results on 11.4.7. Names of tables are shortened, so column numbers in error texts can be larger than the printed statement. To reproduce it, start a disposable server and run:
+Results on 11.4.7. Names of tables are shortened, so column numbers in error texts can be larger than the printed statement. A statement followed by `with [1]` was run with 1 bound to its placeholder. To reproduce the matrix, start a disposable server and run the command below. It exits with an error when a case could not be run, when both ways disagree or when a table is left behind.
 
 ```bash
 cd probes/dialect
-cargo run -- cubrid://dba:@localhost:33000/testdb docker exec CONTAINER bash -lc 'exec csql "$@"' csql
+cargo run -- cubrid://dba:@localhost:33000/testdb docker exec -i CONTAINER bash -lc 'exec csql "$@"' csql
 ```
 
 | Case | Decides | Statement | Driver | csql |
 |---|---|---|---|---|
-| `returning-insert` | ReturningClause | `INSERT INTO t (n) VALUES (1) RETURNING id` | **rejected**: -493 Syntax: In line 1, column 38 before ' id' Syntax error: unexpected 'RETURNING', expecting ';' | same |
+| `returning-insert` | ReturningClause | `INSERT INTO t (n) VALUES (1) RETURNING id` | **rejected**: -493 Syntax: In line 1, column 40 before ' id' Syntax error: unexpected 'RETURNING', expecting ';' | same |
 | `returning-update` | ReturningClause | `UPDATE t SET n = 2 RETURNING n` | **rejected**: -493 Syntax: before '  RETURNING n' invalid relational operator | same |
-| `returning-delete` | ReturningClause | `DELETE FROM t RETURNING id` | **rejected**: -493 Syntax: In line 1, column 33 before END OF STATEMENT Syntax error: unexpected 'id', expecting ';' | same |
-| `last-insert-id` | ReturningClause (replacement) | `SELECT LAST_INSERT_ID()` | accepted: [String("1")] | same |
-| `on-conflict` | OnConflictClause | `INSERT INTO t (id, n) VALUES (1, 1) ON CONFLICT DO NOTHING` | **rejected**: -493 Syntax: In line 1, column 48 before ' DO NOTHING' Syntax error: unexpected 'CONFLICT', expecting DUPLICATE_ | same |
-| `on-conflict-target` | OnConflictClause | `INSERT INTO t (id, n) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET n = 2` | **rejected**: -493 Syntax: In line 1, column 48 before ' (id) DO UPDATE SET n = 2' Syntax error: unexpected 'CONFLICT', expecting DUPLICATE_ | same |
-| `on-duplicate-key` | OnConflictClause | `INSERT INTO t (id, n) VALUES (1, 5) ON DUPLICATE KEY UPDATE n = n + 10` | accepted: then [Int(1), Int(11)] | same |
-| `on-duplicate-key-values` | OnConflictClause | `INSERT INTO t (id, n) VALUES (1, 5) ON DUPLICATE KEY UPDATE n = VALUES(n)` | **rejected**: -493 Syntax: In line 1, column 73 before '(n)' Syntax error: unexpected 'VALUES', expecting DEFAULT | same |
+| `returning-delete` | ReturningClause | `DELETE FROM t RETURNING id` | **rejected**: -493 Syntax: In line 1, column 35 before END OF STATEMENT Syntax error: unexpected 'id', expecting ';' | same |
+| `last-insert-id` | ReturningClause (replacement) | `SELECT LAST_INSERT_ID()` | accepted: [1] | same |
+| `on-conflict` | OnConflictClause | `INSERT INTO t (id, n) VALUES (1, 1) ON CONFLICT DO NOTHING` | **rejected**: -493 Syntax: In line 1, column 50 before ' DO NOTHING' Syntax error: unexpected 'CONFLICT', expecting DUPLICATE_ | same |
+| `on-conflict-target` | OnConflictClause | `INSERT INTO t (id, n) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET n = 2` | **rejected**: -493 Syntax: In line 1, column 50 before ' (id) DO UPDATE SET n = 2' Syntax error: unexpected 'CONFLICT', expecting DUPLICATE_ | same |
+| `on-duplicate-key` | OnConflictClause | `INSERT INTO t (id, n) VALUES (1, 5) ON DUPLICATE KEY UPDATE n = n + 10` | accepted: then [1, 11] | same |
+| `on-duplicate-key-values` | OnConflictClause | `INSERT INTO t (id, n) VALUES (1, 5) ON DUPLICATE KEY UPDATE n = VALUES(n)` | **rejected**: -493 Syntax: In line 1, column 75 before '(n)' Syntax error: unexpected 'VALUES', expecting DEFAULT | same |
 | `insert-ignore` | OnConflictClause | `INSERT IGNORE INTO t (id, n) VALUES (1, 5)` | **rejected**: -493 Syntax: In line 1, column 8 before ' INTO t (id, n) VALUES (1, 5)' Syntax error: unexpected 'IGNORE' | same |
 | `replace-into` | OnConflictClause | `REPLACE INTO t (id, n) VALUES (1, 5)` | accepted | same |
-| `default-keyword` | InsertWithDefaultKeyword | `INSERT INTO t (id, n) VALUES (DEFAULT, DEFAULT)` | accepted: then [Int(1), Int(7)] | same |
-| `default-keyword-auto-increment` | InsertWithDefaultKeyword | `INSERT INTO t (id, n) VALUES (DEFAULT, 1), (DEFAULT, 2)` | accepted: then [Int(1), Int(1)] [Int(2), Int(2)] | same |
-| `default-keyword-not-null-without-default` | InsertWithDefaultKeyword | `INSERT INTO t (id, n) VALUES (DEFAULT, 1)` | **rejected**: -494 Semantic: before ' , n) VALUES (DEFAULT, 1)' Attribute "id" cannot be made NULL. insert into [dba.t] [dba.t] ([dba.t]... | same |
-| `insert-default-values` | DefaultValueClauseForInsert | `INSERT INTO t DEFAULT VALUES` | accepted: then [Int(1), Int(7)] | same |
-| `insert-empty-values` | DefaultValueClauseForInsert | `INSERT INTO t () VALUES ()` | **rejected**: -494 Semantic: before '  VALUES ()' The number of attributes(2) and values(0) are not equal. insert into [dba.t] [dba.t] ([dba.t]... | same |
-| `insert-default-only` | DefaultValueClauseForInsert | `INSERT INTO t DEFAULT` | accepted: then [Int(1), Int(7)] | same |
-| `multi-row-insert` | BatchInsertSupport | `INSERT INTO t (id, n) VALUES (1, 1), (2, DEFAULT), (3, NULL)` | accepted: then [Int(1), Int(1)] [Int(2), Null] [Int(3), Null] | same |
+| `default-keyword` | InsertWithDefaultKeyword | `INSERT INTO t (id, n) VALUES (DEFAULT, DEFAULT)` | accepted: then [1, 7] | same |
+| `default-keyword-auto-increment` | InsertWithDefaultKeyword | `INSERT INTO t (id, n) VALUES (DEFAULT, 1), (DEFAULT, 2)` | accepted: then [1, 1] [2, 2] | same |
+| `default-keyword-not-null-without-default` | InsertWithDefaultKeyword | `INSERT INTO t (id, n) VALUES (DEFAULT, 1)` | **rejected**: -494 Semantic: before ' , n) VALUES (DEFAULT, 1)' Attribute "id" cannot be made NULL. insert into [dba.t] [dba.t] ([dba.... | same |
+| `insert-default-values` | DefaultValueClauseForInsert | `INSERT INTO t DEFAULT VALUES` | accepted: then [1, 7] | same |
+| `insert-empty-values` | DefaultValueClauseForInsert | `INSERT INTO t () VALUES ()` | **rejected**: -494 Semantic: before '  VALUES ()' The number of attributes(2) and values(0) are not equal. insert into [dba.t] [dba.t] ([dba.... | same |
+| `insert-default-only` | DefaultValueClauseForInsert | `INSERT INTO t DEFAULT` | accepted: then [1, 7] | same |
+| `multi-row-insert` | BatchInsertSupport | `INSERT INTO t (id, n) VALUES (1, 1), (2, DEFAULT), (3, NULL)` | accepted: then [1, 1] [2, NULL] [3, NULL] | same |
 | `insert-select` | insert from select | `INSERT INTO t (id, n) SELECT 1, 2` | accepted | same |
-| `update-from` | BatchUpdateSupport | `UPDATE t SET n = v.n FROM (SELECT 1 AS id, 9 AS n) AS v WHERE t.id = v.id` | **rejected**: -493 Syntax: In line 1, column 29 before ' (SELECT 1 AS id, 9 AS n) AS v WHERE t.id = v.id' Syntax error: unexpected 'FROM', expecting ';' | same |
-| `update-join` | BatchUpdateSupport | `UPDATE t INNER JOIN u ON t.id = u.id SET t.n = u.n` | accepted: then [Int(1), Int(9)] | same |
-| `concat-pipes` | ConcatClause | `SELECT 'x' \|\| 'y'` | accepted: [String("xy")] | same |
-| `concat-function` | ConcatClause | `SELECT CONCAT('x', 'y')` | accepted: [String("xy")] | same |
-| `select-without-from` | EmptyFromClauseSyntax | `SELECT 1` | accepted: [Int(1)] | same |
+| `update-from` | BatchUpdateSupport | `UPDATE t SET n = v.n FROM (SELECT 1 AS id, 9 AS n) AS v WHERE t.id = v.id` | **rejected**: -493 Syntax: In line 1, column 31 before ' (SELECT 1 AS id, 9 AS n) AS v WHERE t.id = v.id' Syntax error: unexpected 'FROM', expecting ';' | same |
+| `update-join` | BatchUpdateSupport | `UPDATE t INNER JOIN u ON t.id = u.id SET t.n = u.n` | accepted: then [1, 9] | same |
+| `concat-pipes` | ConcatClause | `SELECT 'x' \|\| 'y'` | accepted: [xy] | same |
+| `concat-function` | ConcatClause | `SELECT CONCAT('x', 'y')` | accepted: [xy] | same |
+| `select-without-from` | EmptyFromClauseSyntax | `SELECT 1` | accepted: [1] | same |
 | `where-without-from` | EmptyFromClauseSyntax | `SELECT 1 WHERE 1 = 1` | **rejected**: -493 Syntax: In line 1, column 10 before ' 1 = 1' Syntax error: unexpected 'WHERE', expecting ';' | same |
 | `exists-as-value` | ExistsSyntax | `SELECT EXISTS (SELECT 1 FROM t)` | **rejected**: -493 Syntax: In line 1, column 8 before ' (SELECT 1 FROM t)' Syntax error: unexpected 'EXISTS' | same |
-| `exists-in-parentheses-as-value` | ExistsSyntax | `SELECT (EXISTS (SELECT 1 FROM t))` | accepted: [Int(0)] | same |
-| `exists-in-parentheses-in-where` | ExistsSyntax | `SELECT 1 FROM db_root WHERE NOT ((EXISTS (SELECT 1 FROM t)))` | accepted: [Int(1)] | same |
-| `exists-in-case` | ExistsSyntax | `SELECT (CASE WHEN EXISTS (SELECT 1 FROM t) THEN 1 ELSE 0 END = 1)` | accepted: [Int(0)] | same |
-| `exists-in-case-in-where` | ExistsSyntax | `SELECT 1 FROM db_root WHERE NOT (CASE WHEN EXISTS (SELECT 1 FROM t) THEN 1 ELSE 0 END = 1)` | accepted: [Int(1)] | same |
+| `exists-in-parentheses-as-value` | ExistsSyntax | `SELECT (EXISTS (SELECT 1 FROM t))` | accepted: [0] | same |
+| `exists-in-parentheses-in-where` | ExistsSyntax | `SELECT 1 FROM db_root WHERE NOT ((EXISTS (SELECT 1 FROM t)))` | accepted: [1] | same |
+| `exists-in-case` | ExistsSyntax | `SELECT (CASE WHEN EXISTS (SELECT 1 FROM t) THEN 1 ELSE 0 END = 1)` | accepted: [0] | same |
+| `exists-in-case-in-where` | ExistsSyntax | `SELECT 1 FROM db_root WHERE NOT (CASE WHEN EXISTS (SELECT 1 FROM t) THEN 1 ELSE 0 END = 1)` | accepted: [1] | same |
 | `exists-in-where` | ExistsSyntax | `SELECT 1 FROM t WHERE EXISTS (SELECT 1 FROM t)` | accepted | same |
-| `not-in-parentheses-as-value` | Bool expressions in a select list | `SELECT (NOT (1 = 1)), ((1 = 1) AND (1 = 2))` | accepted: [Int(0), Int(0)] | same |
-| `comparison-as-value` | Bool expressions in a select list | `SELECT 1 = 1, 1 = 2, NULL = 1` | accepted: [Int(1), Int(0), Null] | same |
+| `not-in-parentheses-as-value` | Bool expressions in a select list | `SELECT (NOT (1 = 1)), ((1 = 1) AND (1 = 2))` | accepted: [0, 0] | same |
+| `comparison-as-value` | Bool expressions in a select list | `SELECT 1 = 1, 1 = 2, NULL = 1` | accepted: [1, 0, NULL] | same |
 | `logic-as-value` | Bool expressions in a select list | `SELECT (1 = 1) AND (1 = 2), NOT (1 = 1), 1 IN (1, 2), 'a' LIKE 'a%'` | **rejected**: -493 Syntax: In line 1, column 16 before ' (1 = 2), NOT (1 = 1), 1 IN (1, 2), 'a' LIKE 'a%'' Syntax error: unexpected 'AND', expecting ';' | same |
-| `in-list` | ArrayComparison | `SELECT 1 FROM db_root WHERE 1 IN (1, 2, 3)` | accepted: [Int(1)] | same |
+| `in-list` | ArrayComparison | `SELECT 1 FROM db_root WHERE 1 IN (1, 2, 3)` | accepted: [1] | same |
 | `in-empty-list` | ArrayComparison | `SELECT 1 FROM db_root WHERE 1 IN ()` | **rejected**: -493 Syntax: In line 1, column 35 before END OF STATEMENT Syntax error: unexpected ')', expecting SELECT or VALUE or VALUES or '(' | same |
 | `in-parenthesized-subquery` | ArrayComparison | `SELECT 1 FROM t WHERE id IN (SELECT id FROM t)` | accepted | same |
-| `in-single-value` | ArrayComparison | `SELECT 1 FROM db_root WHERE 1 IN (1)` | accepted: [Int(1)] | same |
+| `in-single-value` | ArrayComparison | `SELECT 1 FROM db_root WHERE 1 IN (1)` | accepted: [1] | same |
 | `one-equals-zero` | filter for an empty list | `SELECT 1 FROM db_root WHERE 1=0` | accepted | same |
 | `table-alias-as` | AliasSyntax | `SELECT a.id FROM t AS a INNER JOIN t AS b ON a.id = b.id` | accepted | same |
 | `parenthesized-join` | joins as Diesel nests them | `SELECT t.id FROM (t INNER JOIN u ON (t.id = u.id))` | accepted | same |
 | `nested-parenthesized-join` | joins as Diesel nests them | `SELECT t.id FROM ((t INNER JOIN u ON (t.id = u.id)) LEFT OUTER JOIN u AS w ON (w.id = t.id))` | accepted | same |
 | `flat-join` | joins as Diesel nests them | `SELECT t.id FROM t INNER JOIN u ON (t.id = u.id) LEFT OUTER JOIN u AS w ON (w.id = t.id)` | accepted | same |
-| `limit-offset` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT 1 OFFSET 1` | accepted: [Int(2)] | same |
+| `limit-offset` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT 1 OFFSET 1` | accepted: [2] | same |
 | `limit-only` | SelectStatementSyntax | `SELECT id FROM t LIMIT 1` | accepted | same |
 | `limit-comma` | SelectStatementSyntax | `SELECT id FROM t LIMIT 1, 1` | accepted | same |
-| `offset-only` | SelectStatementSyntax | `SELECT id FROM t OFFSET 1` | **rejected**: -493 Syntax: In line 1, column 33 before END OF STATEMENT Syntax error: unexpected '1', expecting ';' | same |
-| `limit-max-bigint` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT 9223372036854775807 OFFSET 1` | accepted: [Int(2)] [Int(3)] | same |
+| `offset-only` | SelectStatementSyntax | `SELECT id FROM t OFFSET 1` | **rejected**: -493 Syntax: In line 1, column 35 before END OF STATEMENT Syntax error: unexpected '1', expecting ';' | same |
+| `limit-max-bigint` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT 9223372036854775807 OFFSET 1` | accepted: [2] [3] | same |
+| `limit-max-bigint-bound-offset` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT 9223372036854775807 OFFSET ? with [1]` | **rejected**: -458 Overflow occurred in addition context. | same |
+| `limit-half-bigint-bound-offset` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT 4611686018427387904 OFFSET ? with [1]` | accepted: [2] [3] | same |
+| `limit-and-offset-bound` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT ? OFFSET ? with [1, 1]` | accepted: [2] | same |
 | `delete-limit` | SelectStatementSyntax | `DELETE FROM t LIMIT 1` | accepted | same |
 | `for-update` | locking clause | `SELECT id FROM t FOR UPDATE` | accepted | same |
-| `for-update-skip-locked` | locking clause | `SELECT id FROM t FOR UPDATE SKIP LOCKED` | **rejected**: -493 Syntax: In line 1, column 37 before ' LOCKED' Syntax error: unexpected 'SKIP' | same |
-| `for-share` | locking clause | `SELECT id FROM t FOR SHARE` | **rejected**: -493 Syntax: In line 1, column 30 before END OF STATEMENT Syntax error: unexpected 'SHARE', expecting UPDATE | same |
+| `for-update-skip-locked` | locking clause | `SELECT id FROM t FOR UPDATE SKIP LOCKED` | **rejected**: -493 Syntax: In line 1, column 39 before ' LOCKED' Syntax error: unexpected 'SKIP' | same |
+| `for-share` | locking clause | `SELECT id FROM t FOR SHARE` | **rejected**: -493 Syntax: In line 1, column 32 before END OF STATEMENT Syntax error: unexpected 'SHARE', expecting UPDATE | same |
 | `select-distinct` | DISTINCT | `SELECT DISTINCT n FROM t` | accepted | same |
-| `union-parenthesized` | combinations | `(SELECT 1) UNION ALL (SELECT 2)` | accepted: [Int(1)] [Int(2)] | same |
-| `union-subselect` | combinations | `SELECT * FROM (SELECT 1) UNION SELECT * FROM (SELECT 2)` | accepted: [Int(1)] [Int(2)] | same |
-| `except` | combinations | `(SELECT 1) EXCEPT (SELECT 2)` | accepted: [Int(1)] | same |
-| `intersect` | combinations | `(SELECT 1) INTERSECT (SELECT 1)` | accepted: [Int(1)] | same |
+| `union-parenthesized` | combinations | `(SELECT 1) UNION ALL (SELECT 2)` | accepted: [1] [2] | same |
+| `union-subselect` | combinations | `SELECT * FROM (SELECT 1) UNION SELECT * FROM (SELECT 2)` | accepted: [1] [2] | same |
+| `except` | combinations | `(SELECT 1) EXCEPT (SELECT 2)` | accepted: [1] | same |
+| `intersect` | combinations | `(SELECT 1) INTERSECT (SELECT 1)` | accepted: [1] | same |
 | `quote-double` | identifier quoting | `INSERT INTO "t" ("select", "from") VALUES (1, 2)` | accepted | same |
 | `quote-backtick` | identifier quoting | `INSERT INTO &#96;t&#96; (&#96;select&#96;, &#96;from&#96;) VALUES (1, 2)` | accepted | same |
-| `quote-embedded-double` | identifier quoting | `SELECT 1 AS "a""b"` | accepted: [Int(1)] | same |
-| `quote-embedded-backtick` | identifier quoting | `SELECT 1 AS &#96;a&#96;&#96;b&#96;` | accepted: [Int(1)] | same |
-| `quote-backtick-in-double` | identifier quoting | `SELECT 1 AS "a&#96;b"` | accepted: [Int(1)] | same |
-| `quote-double-in-backtick` | identifier quoting | `SELECT 1 AS &#96;a"b&#96;` | accepted: [Int(1)] | same |
+| `quote-embedded-double` | identifier quoting | `SELECT 1 AS "a""b"` | accepted: [1] | same |
+| `quote-embedded-backtick` | identifier quoting | `SELECT 1 AS &#96;a&#96;&#96;b&#96;` | accepted: [1] | same |
+| `quote-backtick-in-double` | identifier quoting | `SELECT 1 AS "a&#96;b"` | accepted: [1] | same |
+| `quote-double-in-backtick` | identifier quoting | `SELECT 1 AS &#96;a"b&#96;` | accepted: [1] | same |
 | `quote-case` | identifier quoting | `SELECT "mixedcase" FROM t` | accepted | same |
 | `quote-qualified` | identifier quoting | `SELECT &#96;t&#96;.&#96;id&#96; FROM &#96;dba&#96;.&#96;t&#96;` | accepted | same |
 | `quote-dot-in-one-identifier` | identifier quoting | `SELECT id FROM &#96;dba.t&#96;` | accepted | same |
 | `cast-boolean` | Bool | `SELECT CAST(1 AS BOOLEAN)` | **rejected**: -493 Syntax: invalid use of cast   CAST ( expression AS data_type ) | same |
-| `literal-true` | Bool | `SELECT TRUE, FALSE` | accepted: [Int(1), Int(0)] | same |
-| `is-null-as-value` | Bool expressions in a select list | `SELECT NULL IS NULL` | accepted: [Int(1)] | same |
+| `literal-true` | Bool | `SELECT TRUE, FALSE` | accepted: [1, 0] | same |
+| `is-null-as-value` | Bool expressions in a select list | `SELECT NULL IS NULL` | accepted: [1] | same |
 | `where-integer` | Bool | `SELECT 1 FROM db_root WHERE 1` | **rejected**: -493 Syntax: operand must be logical expression. | same |
-| `where-bit-compare` | Bool | `SELECT 1 FROM db_root WHERE 1 = TRUE` | accepted: [Int(1)] | same |
-| `create-boolean` | Bool | `CREATE TABLE t (b BOOLEAN)` | **rejected**: -493 Syntax: In line 1, column 27 before END OF STATEMENT Syntax error: unexpected 'BOOLEAN' | same |
-| `null-safe-equal` | IS NOT DISTINCT FROM | `SELECT 1 FROM db_root WHERE NULL <=> NULL` | accepted: [Int(1)] | same |
+| `where-bit-compare` | Bool | `SELECT 1 FROM db_root WHERE 1 = TRUE` | accepted: [1] | same |
+| `create-boolean` | Bool | `CREATE TABLE t (b BOOLEAN)` | **rejected**: -493 Syntax: In line 1, column 29 before END OF STATEMENT Syntax error: unexpected 'BOOLEAN' | same |
+| `null-safe-equal` | IS NOT DISTINCT FROM | `SELECT 1 FROM db_root WHERE NULL <=> NULL` | accepted: [1] | same |
 | `is-not-distinct-from` | IS NOT DISTINCT FROM | `SELECT 1 FROM db_root WHERE NULL IS NOT DISTINCT FROM NULL` | **rejected**: -493 Syntax: In line 1, column 41 before ' FROM NULL' Syntax error: unexpected 'DISTINCT', expecting Null | same |
-| `like-escape` | LIKE ESCAPE | `SELECT 1 FROM db_root WHERE 'a%b' LIKE 'a!%b' ESCAPE '!'` | accepted: [Int(1)] | same |
-| `backslash-literal` | string literals | `SELECT 'a\b', CHAR_LENGTH('a\b')` | accepted: [String("a\\b"), Int(3)] | same |
-| `count-star` | aggregates | `SELECT COUNT(*) FROM t` | accepted: [Long(0)] | same |
+| `like-escape` | LIKE ESCAPE | `SELECT 1 FROM db_root WHERE 'a%b' LIKE 'a!%b' ESCAPE '!'` | accepted: [1] | same |
+| `backslash-literal` | string literals | `SELECT 'a\b', CHAR_LENGTH('a\b')` | accepted: [a\b, 3] | same |
+| `count-star` | aggregates | `SELECT COUNT(*) FROM t` | accepted: [0] | same |
 | `group-by-having` | aggregates | `SELECT n, COUNT(id) FROM t GROUP BY n HAVING COUNT(id) > 0` | accepted | same |
-| `sum-type` | aggregates | `SELECT SUM(n), AVG(n), MAX(n) FROM t` | accepted: [Int(3), Double(1.5), Int(2)] | same |
+| `sum-type` | aggregates | `SELECT SUM(n), AVG(n), MAX(n) FROM t` | accepted: [3, 1.5, 2] | same |
 | `aggregate-filter` | AggregateFunctionExpressions | `SELECT COUNT(id) FILTER (WHERE n > 1) FROM t` | **rejected**: -493 Syntax: before '  FILTER (WHERE n > 1) FROM t' invalid relational operator | same |
 | `aggregate-order` | AggregateFunctionExpressions | `SELECT SUM(n ORDER BY id) FROM t` | **rejected**: -493 Syntax: In line 1, column 14 before ' BY id) FROM t' Syntax error: unexpected 'ORDER', expecting ')' | same |
 | `window-over` | window functions | `SELECT SUM(n) OVER (PARTITION BY id ORDER BY n) FROM t` | accepted | same |
@@ -165,12 +167,12 @@ cargo run -- cubrid://dba:@localhost:33000/testdb docker exec CONTAINER bash -lc
 | `window-frame-groups` | WindowFrameClauseGroupSupport | `SELECT SUM(n) OVER (ORDER BY id GROUPS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t` | **rejected**: -493 Syntax: In line 1, column 33 before ' BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) FROM t' Syntax error: unexpected 'GROUPS', expecting ')' | same |
 | `window-frame-exclude` | WindowFrameExclusionSupport | `SELECT SUM(n) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW EXCLUDE TIES) FROM t` | **rejected**: -493 Syntax: In line 1, column 33 before ' BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW EXCLUDE TIES) FRO...' Syntax error: unexpected 'ROWS', expecting ')' | same |
 | `named-parameter` | SqlFunctionParameterNotation | `SELECT CONCAT(a => 'x', b => 'y')` | **rejected**: -493 Syntax: In line 1, column 18 before ' 'x', b => 'y')' Syntax error: unexpected '>' | same |
-| `savepoint-rollback` | savepoints | `ROLLBACK TO SAVEPOINT diesel_savepoint_1` | accepted: then [Int(1)] | same |
+| `savepoint-rollback` | savepoints | `ROLLBACK TO SAVEPOINT diesel_savepoint_1` | accepted: then [1] | same |
 | `savepoint-release` | savepoints | `RELEASE SAVEPOINT diesel_savepoint_1` | **rejected**: -493 Syntax: In line 1, column 1 before ' SAVEPOINT diesel_savepoint_1' Syntax error: unexpected 'RELEASE', expecting SELECT or VALUE or VALUES or '(' | same |
-| `savepoint-same-name` | savepoints | `ROLLBACK TO SAVEPOINT diesel_savepoint_1` | accepted: then [Int(1)] | same |
-| `savepoint-twice` | savepoints | `ROLLBACK TO SAVEPOINT diesel_savepoint_1` | accepted: then | same |
+| `savepoint-same-name` | savepoints | `ROLLBACK TO SAVEPOINT diesel_savepoint_1` | accepted: then [1] | same |
+| `savepoint-twice` | savepoints | `ROLLBACK TO SAVEPOINT diesel_savepoint_1` | accepted | same |
 | `savepoint-unknown` | savepoints | `ROLLBACK TO SAVEPOINT never_created` | **rejected**: -550 Unknown savepoint name never_created | same |
 | `begin` | transactions | `BEGIN` | **rejected**: -493 Syntax: In line 1, column 1 before END OF STATEMENT Syntax error: unexpected 'BEGIN', expecting SELECT or VALUE or VALUES or '(' | same |
 | `start-transaction` | transactions | `START TRANSACTION` | **rejected**: -493 Syntax: In line 1, column 1 before ' TRANSACTION' Syntax error: unexpected 'START', expecting SELECT or VALUE or VALUES or '(' | same |
-| `ddl-rollback` | transactional DDL | `ROLLBACK` | accepted: then [Long(0)] | same |
-| `multiple-statements` | batch_execute | `INSERT INTO t (id) VALUES (1); INSERT INTO t (id) VALUES (2)` | accepted: then [Int(1)] [Int(2)] | same |
+| `ddl-rollback` | transactional DDL | `ROLLBACK` | accepted: then [0] | same |
+| `multiple-statements` | batch_execute | `INSERT INTO t (id) VALUES (1); INSERT INTO t (id) VALUES (2)` | accepted: then [1] [2] | same |

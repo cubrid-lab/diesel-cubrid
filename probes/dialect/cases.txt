@@ -2,6 +2,7 @@
 #   @ id | mode | what the statement decides     mode: auto (autocommit) or tran (autocommit off)
 #   + setup statement                             must succeed
 #   ? probed statement                            the row of the evidence table
+#   $ integers bound to the probed statement, separated by spaces
 #   ! check statement                             run after the probe; its rows are recorded
 #   - cleanup statement                           must succeed
 # {t} and {u} are replaced with table names that are unique to the run.
@@ -240,6 +241,27 @@
 + CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
 + INSERT INTO {t} (id, n) VALUES (1, 1), (2, 2), (3, 3)
 ? SELECT id FROM {t} ORDER BY id LIMIT 9223372036854775807 OFFSET 1
+- DROP TABLE {t}
+
+@ limit-max-bigint-bound-offset | auto | SelectStatementSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1), (2, 2), (3, 3)
+? SELECT id FROM {t} ORDER BY id LIMIT 9223372036854775807 OFFSET ?
+$ 1
+- DROP TABLE {t}
+
+@ limit-half-bigint-bound-offset | auto | SelectStatementSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1), (2, 2), (3, 3)
+? SELECT id FROM {t} ORDER BY id LIMIT 4611686018427387904 OFFSET ?
+$ 1
+- DROP TABLE {t}
+
+@ limit-and-offset-bound | auto | SelectStatementSyntax
++ CREATE TABLE {t} (id INT PRIMARY KEY, n INT)
++ INSERT INTO {t} (id, n) VALUES (1, 1), (2, 2), (3, 3)
+? SELECT id FROM {t} ORDER BY id LIMIT ? OFFSET ?
+$ 1 1
 - DROP TABLE {t}
 
 @ delete-limit | auto | SelectStatementSyntax
