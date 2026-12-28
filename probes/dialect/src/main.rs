@@ -135,7 +135,13 @@ fn if_exists(sql: &str) -> String {
 }
 
 /// Runs one statement per line in one session and returns the rows as text and the error text.
-fn csql(command: &[String], database: &str, case: &Case, lines: &[String]) -> (String, String) {
+/// `csql` ends with status 0 after a rejected statement, so any other status is a failed run.
+fn csql(
+    command: &[String],
+    database: &str,
+    case: &Case,
+    lines: &[String],
+) -> Result<(String, String), String> {
     let mut run = Command::new(&command[0]);
     run.args(&command[1..]).args(["-u", "dba", "--single-line", "--plain-output"]);
     run.args(["--skip-column-names", "--input-file", "/dev/stdin"]);
@@ -145,18 +151,55 @@ fn csql(command: &[String], database: &str, case: &Case, lines: &[String]) -> (S
     run.arg(database).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = run.spawn().expect("csql starts");
     let script: String = lines.iter().map(|line| format!("{line};\n")).collect();
-    // A command that ends early closes the pipe. The missing markers report that.
+    // A command that ends early closes the pipe. Its status or the missing markers report that.
     let _ = child.stdin.take().expect("stdin").write_all(script.as_bytes());
     let output = child.wait_with_output().expect("csql ends");
     let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
-    (text(&output.stdout), text(&output.stderr))
+    let (stdout, stderr) = (text(&output.stdout), text(&output.stderr));
+    if output.status.success() {
+        Ok((stdout, stderr))
+    } else {
+        Err(format!("csql ended with {}: {} {}", output.status, stdout.trim(), stderr.trim()))
+    }
 }
 
 const SETUP_DONE: &str = "dzp_setup_done";
 const PROBE_DONE: &str = "dzp_probe_done";
 
-/// `csql` goes on after an error, so the check is sent only when the driver's probe worked.
+fn csql_cleanup(command: &[String], database: &str, case: &Case) -> Result<(), String> {
+    if case.transactional || case.cleanup.is_empty() {
+        return Ok(());
+    }
+    let cleanup: Vec<String> = case.cleanup.iter().map(|sql| if_exists(sql)).collect();
+    match csql(command, database, case, &cleanup)? {
+        (_, error) if error.contains("ERROR:") => Err(format!("csql cleanup: {}", error.trim())),
+        _ => Ok(()),
+    }
+}
+
+/// `csql` goes on after an error, and its error text does not always name the statement. So the
+/// setup first runs alone and must not report an error; an error of the full script is then one
+/// of the probe. The check is sent only when the driver's probe worked.
 fn through_csql(
+    command: &[String],
+    database: &str,
+    case: &Case,
+    with_check: bool,
+) -> Result<Outcome, String> {
+    if !case.setup.is_empty() {
+        let setup = csql(command, database, case, &case.setup);
+        csql_cleanup(command, database, case)?;
+        let (_, error) = setup?;
+        if error.contains("ERROR:") {
+            return Err(format!("csql setup: {}", error.trim()));
+        }
+    }
+    let outcome = csql_outcome(command, database, case, with_check);
+    csql_cleanup(command, database, case)?;
+    outcome
+}
+
+fn csql_outcome(
     command: &[String],
     database: &str,
     case: &Case,
@@ -175,15 +218,7 @@ fn through_csql(
     script.push(marker(PROBE_DONE));
     script.extend(case.check.clone().filter(|_| with_check));
     script.push(marker(PROBE_DONE));
-    let (stdout, stderr) = csql(command, database, case, &script);
-    if !case.transactional && !case.cleanup.is_empty() {
-        let mut cleanup: Vec<String> = case.cleanup.iter().map(|sql| if_exists(sql)).collect();
-        cleanup.push(marker(PROBE_DONE));
-        let (done, error) = csql(command, database, case, &cleanup);
-        if !done.contains(PROBE_DONE) {
-            return Err(format!("csql cleanup: {error}"));
-        }
-    }
+    let (stdout, stderr) = csql(command, database, case, &script)?;
 
     // Rows of the setup, of the probe and of the check, each ended by a marker.
     let mut parts = vec![Vec::new()];
@@ -201,7 +236,6 @@ fn through_csql(
             let check = parts.swap_remove(2);
             Ok(Outcome { accepted: true, rows: parts.swap_remove(1), check, ..Outcome::default() })
         }
-        // An error of the setup would not have the text that the driver got for the probe.
         (4, [error, ..]) => {
             Ok(Outcome::rejected(error.split_whitespace().collect::<Vec<_>>().join(" ")))
         }
@@ -214,8 +248,7 @@ fn through_csql(
 fn same(driver: &Outcome, shell: &Outcome) -> bool {
     let cell = |a: &String, b: &String| {
         let b = b.trim_matches('\'').replace("\\\\", "\\");
-        a.trim_end() == b
-            || matches!((a.parse::<f64>(), b.parse::<f64>()), (Ok(a), Ok(b)) if a == b)
+        a.trim_end() == b || same_number(a, &b)
     };
     let table = |a: &[Vec<String>], b: &[Vec<String>]| {
         a.len() == b.len()
@@ -228,6 +261,28 @@ fn same(driver: &Outcome, shell: &Outcome) -> bool {
         && table(&driver.check, &shell.check)
         // The driver's text can go on with the statement as the server rewrote it.
         && error_text(&driver.error).starts_with(&error_text(&shell.error))
+}
+
+/// `csql` writes FLOAT and DOUBLE with an exponent and rounded, so only those are compared as
+/// floating point. All other numbers must have the same digits.
+fn same_number(driver: &str, shell: &str) -> bool {
+    let (Ok(a), Ok(b)) = (driver.parse::<f64>(), shell.parse::<f64>()) else {
+        return false;
+    };
+    if shell.contains(['e', 'E']) {
+        return a == b;
+    }
+    let digits = |text: &str| {
+        let (sign, text) = match text.strip_prefix('-') {
+            Some(text) => ("-", text),
+            None => ("", text.strip_prefix('+').unwrap_or(text)),
+        };
+        let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+        let (whole, fraction) = (whole.trim_start_matches('0'), fraction.trim_end_matches('0'));
+        let sign = if whole.is_empty() && fraction.is_empty() { "" } else { sign };
+        format!("{sign}{whole}.{fraction}")
+    };
+    digits(driver) == digits(shell)
 }
 
 /// What an error says, without the number and the place, which only one side reports or which
@@ -374,7 +429,40 @@ mod tests {
         assert!(same(&accepted("1.5"), &accepted("1.500000000000000e+00")));
         assert!(same(&accepted("xy"), &accepted("'xy'")));
         assert!(!same(&accepted("1"), &accepted("2")));
+        // Neighbours that are the same f64.
+        assert!(!same(&accepted("9007199254740992"), &accepted("9007199254740993")));
+        assert!(!same(&accepted("90071992547409.93"), &accepted("90071992547409.94")));
+        assert!(same(&accepted("-1.50"), &accepted("-1.5")));
+        assert!(same(&accepted("0.5"), &accepted(".5")));
+        assert!(!same(&accepted("-1"), &accepted("1")));
         assert!(!same(&accepted("1"), &rejected("Overflow occurred.")));
         assert!(!same(&rejected("-458 Overflow occurred."), &rejected("Unknown class.")));
+    }
+
+    fn script(text: &str) -> Vec<String> {
+        ["sh", "-c", text, "csql"].map(str::to_owned).to_vec()
+    }
+
+    fn one_table() -> Case {
+        Case {
+            setup: vec!["CREATE TABLE x (id INT)".to_owned()],
+            probe: "SELECT id FROM x".to_owned(),
+            ..Case::default()
+        }
+    }
+
+    #[test]
+    fn a_failed_command_is_not_an_outcome() {
+        let all_markers = "echo dzp_setup_done; echo dzp_probe_done; echo dzp_probe_done; exit 3";
+        let problem = through_csql(&script(all_markers), "db", &one_table(), true).err();
+        assert!(problem.expect("a problem").contains("exit status: 3"));
+    }
+
+    #[test]
+    fn an_error_of_the_setup_is_not_an_outcome() {
+        let refused = "cat >/dev/null; echo dzp_setup_done; echo dzp_probe_done; \
+                       echo dzp_probe_done; echo 'ERROR: Unknown class.' >&2";
+        let problem = through_csql(&script(refused), "db", &one_table(), true).err();
+        assert!(problem.expect("a problem").starts_with("csql setup: ERROR: Unknown class."));
     }
 }

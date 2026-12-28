@@ -1,6 +1,6 @@
 # SQL dialect evidence
 
-Which statements CUBRID accepts, and what this crate chooses because of it. Recorded 2026-12-28 with [`probes/dialect`](../probes/dialect), which runs every case of `cases.txt` twice: through `cubrid-client` (cubrid-rs revision `5841c5e`) and through the server's own `csql`. "Agree" means the same rows, or the same error text apart from the error number, which only the driver reports.
+Which statements CUBRID accepts, and what this crate chooses because of it. Recorded 2026-12-28 with [`probes/dialect`](../probes/dialect), which runs every case of `cases.txt` twice: through `cubrid-client` (cubrid-rs revision `5841c5e`) and through the server's own `csql`. "Agree" means the same rows, or the same error text apart from the error number, which only the driver reports. Numbers must have the same digits, except `FLOAT` and `DOUBLE`, which `csql` rounds.
 
 | Server | Cases | Driver and `csql` disagree | Tables left behind |
 |---|---|---|---|
