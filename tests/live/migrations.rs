@@ -25,12 +25,31 @@ fn tables(conn: &mut diesel_cubrid::CubridConnection) -> Vec<String> {
         .unwrap()
 }
 
+const VERSIONS: &str = "__diesel_schema_migrations";
+
+/// Drops what the migrations created, also after a panic.
+struct Cleanup;
+
+impl Drop for Cleanup {
+    fn drop(&mut self) {
+        let sql = format!("DROP TABLE IF EXISTS dc_mig_one, dc_mig_two, {VERSIONS}");
+        let dropped = connect().batch_execute(&sql);
+        if !std::thread::panicking() {
+            dropped.expect("drop tables");
+        }
+    }
+}
+
 /// The version table is shared by every migration, so all cases run in one test.
 #[test]
 #[ignore = "needs CUBRID_TEST_URL"]
 fn migrations() {
     let conn = &mut connect();
-    assert_eq!(tables(conn), [""; 0], "left over from an interrupted run");
+    // Nothing is dropped that was there before.
+    assert_eq!(tables(conn), [""; 0], "a table of this test already exists");
+    conn.batch_execute(&format!("SELECT 1 FROM {VERSIONS}"))
+        .expect_err("not a disposable database");
+    let _cleanup = Cleanup;
     conn.setup().unwrap();
     conn.setup().unwrap();
 
@@ -60,5 +79,4 @@ fn migrations() {
     assert_eq!(tables(conn), ["dc_mig_one", "dc_mig_two"]);
     conn.revert_all_migrations(files()).unwrap();
     assert_eq!(tables(conn), [""; 0]);
-    conn.batch_execute("DROP TABLE __diesel_schema_migrations").unwrap();
 }

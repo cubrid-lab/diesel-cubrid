@@ -228,6 +228,30 @@ fn json_reads_as_text() {
     assert_eq!(json::table.select(json::body).first(conn), Ok(r#"{"a":1}"#.to_owned()));
 }
 
+/// The server pads a `CHAR(n)` value with spaces and ignores them in a comparison.
+#[test]
+#[ignore = "needs CUBRID_TEST_URL"]
+fn char_columns_are_padded() {
+    diesel::table! {
+        #[sql_name = "dc_char"]
+        chars (id) {
+            id -> Integer,
+            code -> Nullable<Text>,
+        }
+    }
+    let _tables = Tables::create(&[("dc_char", "id INT PRIMARY KEY, code CHAR(5)")]);
+    let conn = &mut connect();
+    let rows = vec![
+        (chars::id.eq(1), chars::code.eq(Some("ab"))),
+        (chars::id.eq(2), chars::code.eq(None)),
+    ];
+    diesel::insert_into(chars::table).values(rows).execute(conn).unwrap();
+    let codes = chars::table.order(chars::id).select(chars::code);
+    assert_eq!(codes.load(conn), Ok(vec![Some("ab   ".to_owned()), None]));
+    let found = chars::table.filter(chars::code.eq("ab")).select(chars::id);
+    assert_eq!(found.load(conn), Ok(vec![1]));
+}
+
 /// `CONCAT` and `||` both return NULL when one side is NULL.
 #[test]
 #[ignore = "needs CUBRID_TEST_URL"]
@@ -298,6 +322,16 @@ fn dates_and_times() {
         Ok(vec![3])
     );
 
+    // The first and the last second of a TIMESTAMP column, in UTC.
+    diesel::sql_query("SET TIME ZONE '+00:00'").execute(conn).unwrap();
+    let first = day(1970, 1, 1).and_time(time(0, 0, 1, 0));
+    let last = day(2038, 1, 19).and_time(time(3, 14, 7, 0));
+    for (id, ts) in [(4, first), (5, last)] {
+        let row = (dates::id.eq(id), dates::ts.eq(ts));
+        diesel::insert_into(dates::table).values(row).execute(conn).unwrap();
+        assert_eq!(dates::table.find(id).select(dates::ts).first(conn), Ok(Some(ts)));
+    }
+
     // A value with a time zone would lose it.
     let zoned = "CAST('2026-12-28 10:00:00 AM Asia/Seoul' AS DATETIMETZ)";
     let zoned = diesel::select(diesel::dsl::sql::<diesel::sql_types::Timestamp>(zoned));
@@ -306,7 +340,7 @@ fn dates_and_times() {
 
     // A TIME column has no fraction, so a fraction is refused.
     let fraction =
-        diesel::insert_into(dates::table).values((dates::id.eq(4), dates::t.eq(time(1, 2, 3, 4))));
+        diesel::insert_into(dates::table).values((dates::id.eq(6), dates::t.eq(time(1, 2, 3, 4))));
     assert!(matches!(fraction.execute(conn), Err(Error::SerializationError(_))));
 }
 

@@ -260,6 +260,21 @@ fn a_commit_without_an_answer_breaks_the_connection() {
 
 #[test]
 #[ignore = "needs CUBRID_TEST_URL"]
+fn a_rollback_without_an_answer_breaks_the_connection() {
+    items!("dc_tx_lost_rollback");
+    let (cable, observer) = (Cable::new(), &mut connect());
+    let conn = &mut CubridConnection::establish(&cable.url()).unwrap();
+    CubridTransactionManager::begin_transaction(conn).unwrap();
+    add(conn, 1).unwrap();
+    cable.cut();
+    is_closed(CubridTransactionManager::rollback_transaction(conn));
+    assert!(CubridTransactionManager::is_broken_transaction_manager(conn));
+    assert!(matches!(add(conn, 2), Err(Error::BrokenTransactionManager)));
+    assert_eq!(ids(observer), []);
+}
+
+#[test]
+#[ignore = "needs CUBRID_TEST_URL"]
 fn a_statement_without_an_answer_breaks_the_connection() {
     items!("dc_tx_lost_statement");
     let cable = Cable::new();
