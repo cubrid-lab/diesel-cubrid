@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! cargo run -- cubrid://dba:@localhost:33000/testdb docker exec -i cub114 \
-//!     bash -lc 'exec csql "$@"' csql
+//!     bash -lc 'exec csql "$@" 2>&1' csql
 //! ```
 //!
 //! Everything after the URL is the command that starts `csql`; the options are appended to it
@@ -134,14 +134,15 @@ fn if_exists(sql: &str) -> String {
     sql.replace("DROP TABLE ", "DROP TABLE IF EXISTS ")
 }
 
-/// Runs one statement per line in one session and returns the rows as text and the error text.
-/// `csql` ends with status 0 after a rejected statement, so any other status is a failed run.
+/// Runs one statement per line in one session and returns the rows and the errors as text, in
+/// the order of the statements. `csql` ends with status 0 after a rejected statement, so any
+/// other status is a failed run.
 fn csql(
     command: &[String],
     database: &str,
     case: &Case,
     lines: &[String],
-) -> Result<(String, String), String> {
+) -> Result<String, String> {
     let mut run = Command::new(&command[0]);
     run.args(&command[1..]).args(["-u", "dba", "--single-line", "--plain-output"]);
     run.args(["--skip-column-names", "--input-file", "/dev/stdin"]);
@@ -156,10 +157,13 @@ fn csql(
     let output = child.wait_with_output().expect("csql ends");
     let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
     let (stdout, stderr) = (text(&output.stdout), text(&output.stderr));
-    if output.status.success() {
-        Ok((stdout, stderr))
-    } else {
+    if !output.status.success() {
         Err(format!("csql ended with {}: {} {}", output.status, stdout.trim(), stderr.trim()))
+    } else if stderr.contains("ERROR:") {
+        // Its place among the statements is lost, so nobody can say which one it belongs to.
+        Err(format!("the csql command must end with 2>&1, but got: {}", stderr.trim()))
+    } else {
+        Ok(stdout)
     }
 }
 
@@ -172,28 +176,18 @@ fn csql_cleanup(command: &[String], database: &str, case: &Case) -> Result<(), S
     }
     let cleanup: Vec<String> = case.cleanup.iter().map(|sql| if_exists(sql)).collect();
     match csql(command, database, case, &cleanup)? {
-        (_, error) if error.contains("ERROR:") => Err(format!("csql cleanup: {}", error.trim())),
+        text if text.contains("ERROR:") => Err(format!("csql cleanup: {}", text.trim())),
         _ => Ok(()),
     }
 }
 
-/// `csql` goes on after an error, and its error text does not always name the statement. So the
-/// setup first runs alone and must not report an error; an error of the full script is then one
-/// of the probe. The check is sent only when the driver's probe worked.
+/// The check is sent only when the driver's probe worked.
 fn through_csql(
     command: &[String],
     database: &str,
     case: &Case,
     with_check: bool,
 ) -> Result<Outcome, String> {
-    if !case.setup.is_empty() {
-        let setup = csql(command, database, case, &case.setup);
-        csql_cleanup(command, database, case)?;
-        let (_, error) = setup?;
-        if error.contains("ERROR:") {
-            return Err(format!("csql setup: {}", error.trim()));
-        }
-    }
     let outcome = csql_outcome(command, database, case, with_check);
     csql_cleanup(command, database, case)?;
     outcome
@@ -218,29 +212,35 @@ fn csql_outcome(
     script.push(marker(PROBE_DONE));
     script.extend(case.check.clone().filter(|_| with_check));
     script.push(marker(PROBE_DONE));
-    let (stdout, stderr) = csql(command, database, case, &script)?;
+    let text = csql(command, database, case, &script)?;
 
-    // Rows of the setup, of the probe and of the check, each ended by a marker.
+    // `csql` goes on after an error. What the setup, the probe and the check wrote, each ended by
+    // a marker, so an error belongs to the part it stands in.
     let mut parts = vec![Vec::new()];
-    for line in stdout.lines().filter(|line| !line.trim().is_empty()) {
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
         if line.contains(SETUP_DONE) || line.contains(PROBE_DONE) {
             parts.push(Vec::new());
         } else {
-            let row = line.split('\t').map(|cell| cell.trim().to_owned()).collect();
-            parts.last_mut().expect("part").push(row);
+            parts.last_mut().expect("part").push(line);
         }
     }
-    let errors: Vec<&str> = stderr.split("ERROR:").skip(1).collect();
-    match (parts.len(), &errors[..]) {
-        (4, []) => {
-            let check = parts.swap_remove(2);
-            Ok(Outcome { accepted: true, rows: parts.swap_remove(1), check, ..Outcome::default() })
+    let [setup, probe, check, _] = &parts[..] else {
+        return Err(format!("csql did not get to the end: {}", text.trim()));
+    };
+    for (name, part) in [("setup", setup), ("check", check)] {
+        if part.iter().any(|line| line.contains("ERROR:")) {
+            return Err(format!("csql {name}: {}", part.join(" ")));
         }
-        (4, [error, ..]) => {
-            Ok(Outcome::rejected(error.split_whitespace().collect::<Vec<_>>().join(" ")))
-        }
-        _ => Err(format!("csql did not get to the end: {} {}", stdout.trim(), stderr.trim())),
     }
+    let probe_text = probe.join(" ");
+    if let Some(error) = probe_text.split("ERROR:").nth(1) {
+        return Ok(Outcome::rejected(error.split_whitespace().collect::<Vec<_>>().join(" ")));
+    }
+    let table = |lines: &[&str]| {
+        let cells = |line: &&str| line.split('\t').map(|cell| cell.trim().to_owned()).collect();
+        lines.iter().map(cells).collect()
+    };
+    Ok(Outcome { accepted: true, rows: table(probe), check: table(check), ..Outcome::default() })
 }
 
 /// Whether both ways gave the same result. The driver reports numbers in full and prefixes an
@@ -459,10 +459,31 @@ mod tests {
     }
 
     #[test]
-    fn an_error_of_the_setup_is_not_an_outcome() {
-        let refused = "cat >/dev/null; echo dzp_setup_done; echo dzp_probe_done; \
-                       echo dzp_probe_done; echo 'ERROR: Unknown class.' >&2";
-        let problem = through_csql(&script(refused), "db", &one_table(), true).err();
-        assert!(problem.expect("a problem").starts_with("csql setup: ERROR: Unknown class."));
+    fn an_error_belongs_to_the_part_it_stands_in() {
+        let run = |text: &str| {
+            let text = format!("cat >/dev/null; printf '{text}'");
+            through_csql(&script(&text), "db", &one_table(), true)
+        };
+        let (setup, probe) = ("dzp_setup_done\\n", "dzp_probe_done\\n");
+        let error = "ERROR: Unknown class.\\n";
+
+        let problem = run(&format!("{error}{setup}1\\n{probe}{probe}")).err();
+        assert_eq!(problem.as_deref(), Some("csql setup: ERROR: Unknown class."));
+        // The probe fails with the same error as the setup.
+        let problem = run(&format!("{error}{setup}{error}{probe}{probe}")).err();
+        assert_eq!(problem.as_deref(), Some("csql setup: ERROR: Unknown class."));
+
+        let outcome = run(&format!("{setup}{error}{probe}{probe}")).expect("an outcome");
+        assert_eq!(outcome.error, "Unknown class.");
+        let outcome = run(&format!("{setup}1\\n{probe}2\\n{probe}")).expect("an outcome");
+        assert_eq!((outcome.rows, outcome.check), (vec![vec!["1".into()]], vec![vec!["2".into()]]));
+    }
+
+    #[test]
+    fn errors_must_come_in_order_with_the_rows() {
+        let apart = "cat >/dev/null; echo dzp_setup_done; echo dzp_probe_done; \
+                     echo dzp_probe_done; echo 'ERROR: Unknown class.' >&2";
+        let problem = through_csql(&script(apart), "db", &one_table(), true).err();
+        assert!(problem.expect("a problem").contains("2>&1"));
     }
 }

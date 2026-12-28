@@ -72,7 +72,7 @@ Results on 11.4.7. Names of tables are shortened, so column numbers in error tex
 
 ```bash
 cd probes/dialect
-cargo run -- cubrid://dba:@localhost:33000/testdb docker exec -i CONTAINER bash -lc 'exec csql "$@"' csql
+cargo run -- cubrid://dba:@localhost:33000/testdb docker exec -i CONTAINER bash -lc 'exec csql "$@" 2>&1' csql
 ```
 
 | Case | Decides | Statement | Driver | csql |
