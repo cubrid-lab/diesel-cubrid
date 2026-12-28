@@ -4,10 +4,10 @@ Which statements CUBRID accepts, and what this crate chooses because of it. Reco
 
 | Server | Cases | Driver and `csql` disagree | Tables left behind |
 |---|---|---|---|
-| 11.4.7.1995 | 105 | 0 | 0 |
-| 11.2.9.0866 | 105 | 0 | 0 |
-| 11.0.17.0452 | 105 | 0 | 0 |
-| 10.2.19.9052 | 105 | 0 | 0 |
+| 11.4.7.1995 | 107 | 0 | 0 |
+| 11.2.9.0866 | 107 | 0 | 0 |
+| 11.0.17.0452 | 107 | 0 | 0 |
+| 10.2.19.9052 | 107 | 0 | 0 |
 
 All servers were `cubrid/cubrid` containers with default parameters on Linux x86-64.
 
@@ -39,7 +39,7 @@ Each row is one associated type of Diesel's `SqlDialect`. The last column names 
 
 Identifiers are written in backticks, and a backtick inside a name is doubled. Placeholders are `?`.
 
-`OFFSET` alone is rejected, so the query builder adds `LIMIT 4611686018427387904` (2^62). The server adds offset and limit. With the largest `BIGINT` as the limit, an ordered query that binds its offset fails with `-458 Overflow occurred in addition context` (`limit-max-bigint-bound-offset`), and 2^62 works (`limit-half-bigint-bound-offset`).
+`OFFSET` alone is rejected, so the query builder adds `LIMIT 4611686018427387904` (2^62). The server adds offset and limit. With the largest `BIGINT` as the limit, an ordered query that binds its offset fails with `-458 Overflow occurred in addition context` (`limit-max-bigint-bound-offset`). In such a query the sum of both must not go past the largest `BIGINT`, 2^63 - 1. With 2^62 as the limit, offsets up to 2^62 - 1 work (`limit-half-bigint-bound-offset`, `limit-half-bigint-largest-offset`). An offset of 2^62 fails with the same error instead of returning no rows (`limit-half-bigint-offset-too-large`).
 
 ## Server parameters
 
@@ -142,6 +142,8 @@ cargo run -- cubrid://dba:@localhost:33000/testdb docker exec -i CONTAINER bash 
 | `limit-max-bigint` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT 9223372036854775807 OFFSET 1` | accepted: [2] [3] | same |
 | `limit-max-bigint-bound-offset` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT 9223372036854775807 OFFSET ? with [1]` | **rejected**: -458 Overflow occurred in addition context. | same |
 | `limit-half-bigint-bound-offset` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT 4611686018427387904 OFFSET ? with [1]` | accepted: [2] [3] | same |
+| `limit-half-bigint-largest-offset` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT 4611686018427387904 OFFSET ? with [4611686018427387903]` | accepted | same |
+| `limit-half-bigint-offset-too-large` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT 4611686018427387904 OFFSET ? with [4611686018427387904]` | **rejected**: -458 Overflow occurred in addition context. | same |
 | `limit-and-offset-bound` | SelectStatementSyntax | `SELECT id FROM t ORDER BY id LIMIT ? OFFSET ? with [1, 1]` | accepted: [2] | same |
 | `delete-limit` | SelectStatementSyntax | `DELETE FROM t LIMIT 1` | accepted | same |
 | `for-update` | locking clause | `SELECT id FROM t FOR UPDATE` | accepted | same |
