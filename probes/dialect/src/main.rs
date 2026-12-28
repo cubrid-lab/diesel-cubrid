@@ -269,8 +269,9 @@ fn same_number(driver: &str, shell: &str) -> bool {
     let (Ok(a), Ok(b)) = (driver.parse::<f64>(), shell.parse::<f64>()) else {
         return false;
     };
-    if shell.contains(['e', 'E']) {
-        return a == b;
+    if let Some((mantissa, _)) = shell.split_once(['e', 'E']) {
+        let places = mantissa.split_once('.').map_or(0, |(_, fraction)| fraction.len());
+        return format!("{a:.places$e}").parse() == Ok(b);
     }
     let digits = |text: &str| {
         let (sign, text) = match text.strip_prefix('-') {
@@ -320,7 +321,10 @@ fn main() -> ExitCode {
     };
     let command = &args[1..];
     let database = url.rsplit('/').next().unwrap_or_default().split('?').next().unwrap_or_default();
-    let run = std::process::id().to_string();
+    // The time as well as the process id, which two runs in containers can share. The low 32 bits
+    // are enough, and a fixed length keeps the columns in error messages the same.
+    let now = std::time::UNIX_EPOCH.elapsed().map_or(0, |time| time.as_micros());
+    let run = format!("{:08x}", now as u32 ^ std::process::id());
     let cases = parse(include_str!("../cases.txt"), &run);
 
     let version = Client::connect(url).and_then(|mut c| c.ping()).expect("server version");
@@ -427,6 +431,8 @@ mod tests {
     #[test]
     fn different_results_are_not_the_same() {
         assert!(same(&accepted("1.5"), &accepted("1.500000000000000e+00")));
+        assert!(same(&accepted("0.30000000000000004"), &accepted("3.000000000000000e-01")));
+        assert!(!same(&accepted("0.31"), &accepted("3.000000000000000e-01")));
         assert!(same(&accepted("xy"), &accepted("'xy'")));
         assert!(!same(&accepted("1"), &accepted("2")));
         // Neighbours that are the same f64.
