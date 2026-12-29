@@ -42,7 +42,7 @@ Diesel binds the 1 in `id + 1`. The server then does not know the type of the co
 
 ## Not supported
 
-`NUMERIC`, `DATETIMETZ`, `DATETIMELTZ`, `TIMESTAMPTZ`, `TIMESTAMPLTZ`, `SET`, `MULTISET`, `SEQUENCE`, `ENUM`, `BLOB` and `CLOB`. Reading one of these columns is a deserialization error, whatever type is declared. #18 decides about them.
+`NUMERIC`, `DATETIMETZ`, `DATETIMELTZ`, `TIMESTAMPTZ`, `TIMESTAMPLTZ`, `SET`, `MULTISET`, `SEQUENCE`, `ENUM`, `BLOB` and `CLOB`. Reading one of these columns is a deserialization error, whatever type is declared. [TYPE_AUDIT.md](TYPE_AUDIT.md) shows what the driver returns for them, how to read and write them through SQL functions, and which mapping it recommends.
 
 ## How values are bound
 
