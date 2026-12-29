@@ -74,3 +74,29 @@ jobs:
           passed=$(awk '/^test result: ok\./ {n += $4} END {print n + 0}' "$RUNNER_TEMP/live.log")
           echo "Live tests passed: $passed" | tee -a "$GITHUB_STEP_SUMMARY"
           [[ "$passed" -gt 0 ]]
+
+  guide:
+    name: first-use guide (CUBRID 11.4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # Cargo cannot fetch from a shallow clone.
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: "1.88"
+      - name: Run the guide as written
+        env:
+          # `cargo add --git` gets this checkout instead of main, so a pull request tests its
+          # own code.
+          CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: url.file://${{ github.workspace }}.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/cubrid-lab/diesel-cubrid
+        run: |
+          set -euo pipefail
+          scripts/run_guide.sh docs/GETTING_STARTED.md | tee "$RUNNER_TEMP/guide.log"
+          tail -n 1 "$RUNNER_TEMP/guide.log" >> "$GITHUB_STEP_SUMMARY"
