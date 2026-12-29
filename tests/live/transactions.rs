@@ -2,10 +2,13 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use diesel::connection::{SimpleConnection, TransactionManager};
+use diesel::connection::{LoadConnection, SimpleConnection, TransactionManager};
+use diesel::deserialize::FromSql;
 use diesel::prelude::*;
 use diesel::result::{DatabaseErrorKind, Error};
-use diesel_cubrid::{CubridConnection, CubridTransactionManager};
+use diesel::row::Row;
+use diesel::sql_types::{Integer, Text};
+use diesel_cubrid::{Cubrid, CubridConnection, CubridTransactionManager};
 
 use crate::{Tables, connect, url};
 
@@ -183,12 +186,39 @@ fn a_deadlock_ends_the_whole_transaction() {
     assert!(ids(conn).contains(&30));
 }
 
+/// The one value of a statement that Diesel cannot build.
+fn value<ST, T: FromSql<ST, Cubrid>>(conn: &mut CubridConnection, statement: &str) -> T {
+    let mut rows = conn.load(diesel::sql_query(statement)).unwrap();
+    rows.next().unwrap().unwrap().get_value(0).unwrap()
+}
+
 fn isolation_level(conn: &mut CubridConnection) -> String {
-    use diesel::connection::LoadConnection;
-    use diesel::row::Row;
-    let query = diesel::sql_query("GET TRANSACTION ISOLATION LEVEL");
-    let row = conn.load(query).unwrap().next().unwrap().unwrap();
-    row.get_value::<diesel::sql_types::Text, String, _>(0).unwrap()
+    value::<Text, _>(conn, "GET TRANSACTION ISOLATION LEVEL")
+}
+
+/// Before cubrid-rs#119 the driver lost the value, and the work of a `CALL` outside a
+/// transaction was rolled back when the connection closed before its next statement.
+#[test]
+#[ignore = "needs CUBRID_TEST_URL"]
+fn a_call_returns_its_value_and_is_committed() {
+    struct User;
+    impl Drop for User {
+        fn drop(&mut self) {
+            let dropped = connect().batch_execute("DROP USER dc_tx_call");
+            if !std::thread::panicking() {
+                dropped.expect("drop user");
+            }
+        }
+    }
+    let mut conn = connect();
+    assert_eq!(value::<Integer, i32>(&mut conn, "EVALUATE 1 + 1"), 2);
+
+    // A write that needs no stored procedure.
+    conn.batch_execute("CALL add_user('dc_tx_call', '') ON CLASS db_user").unwrap();
+    let _user = User;
+    drop(conn);
+    let users = "SELECT CAST(COUNT(*) AS INT) FROM db_user WHERE name = 'DC_TX_CALL'";
+    assert_eq!(value::<Integer, i32>(&mut connect(), users), 1);
 }
 
 /// Forwards connections to the broker until it is told to cut the oldest one.
