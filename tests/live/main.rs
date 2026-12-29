@@ -9,7 +9,7 @@
 //!
 //! Each test creates tables whose names start with `dc_` and the name of the test, and
 //! drops them again. A table of that name that already exists makes the test fail instead of
-//! being replaced.
+//! being replaced. The tests in `schema.rs` do the same with users.
 
 mod crud;
 mod errors;
@@ -17,6 +17,8 @@ mod keys;
 mod migrations;
 #[cfg(feature = "r2d2")]
 mod pool;
+#[cfg(feature = "chrono")]
+mod schema;
 mod transactions;
 mod type_audit;
 mod types;

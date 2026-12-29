@@ -8,7 +8,7 @@ From an empty directory to a program that reads and writes a CUBRID table with D
 - **One Diesel minor:** it works with Diesel 2.4 only.
 - **No `RETURNING`:** `returning(..)` and `get_result(..)` on an insert, update or delete do not compile. Read a new key with `last_insert_id()`.
 - **No upsert in the query builder:** `on_conflict(..)`, `replace_into(..)` and `insert_or_ignore_into(..)` do not compile. CUBRID has its own form, `INSERT .. ON DUPLICATE KEY UPDATE`, which you can send with `diesel::sql_query`.
-- **No `diesel` command-line tool:** it cannot connect to CUBRID, so you write the `table!` declarations yourself. Migrations run from your program with `diesel_migrations`.
+- **No `diesel` command-line tool:** it cannot connect to CUBRID, so you write the `table!` declarations yourself. [Two queries](SCHEMA.md) help with that. Migrations run from your program with `diesel_migrations`.
 - **Types:** `NUMERIC`, `ENUM`, the types with a time zone, collections and LOBs cannot be read yet. [TYPES.md](TYPES.md) has the list.
 
 [SUPPORT_MATRIX.md](SUPPORT_MATRIX.md) has the complete list.
@@ -142,6 +142,7 @@ The URL is `cubrid://user:password@host:port/database`. The port is the one of t
 
 ## Next
 
+- [Declaring tables](SCHEMA.md): `table!` for tables that exist already
 - [Types and bound values](TYPES.md): which `table!` type belongs to which column type
 - [Generated keys](GENERATED_KEYS.md): when `last_insert_id()` answers for an earlier row
 - [Transactions, migrations and Rust 1.88 with a pool](SUPPORT_MATRIX.md)

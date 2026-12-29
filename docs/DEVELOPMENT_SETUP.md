@@ -27,6 +27,8 @@ Each test creates its own tables, whose names start with `dc_`, and drops them, 
 
 For every live result, record the server build, the `cubrid-rs` revision, the Diesel version, the Rust version and the OS. Keep connection strings out of issues and logs. See [SUPPORT_MATRIX.md](SUPPORT_MATRIX.md).
 
+The schema tests also create and drop users whose names start with `dc_`, so the user in the URL has to be `dba`.
+
 ## First-use guide
 
 CI runs the commands and the program in [GETTING_STARTED.md](GETTING_STARTED.md) against the checked-out code. To run them against `main` on your machine, with port 33000 free:

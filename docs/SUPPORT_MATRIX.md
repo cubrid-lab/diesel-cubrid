@@ -32,7 +32,9 @@ Other server versions are not supported yet. The live tests also passed on 11.0.
 | `Bool` column or value as a condition, such as `filter(flag)` | Not supported; compiles, but 11.2 and 11.4 report a syntax error. Write `filter(flag.eq(true))`. | [TYPES.md](TYPES.md#differences-to-know), `tests/live/crud.rs` |
 | `case_when` with a bound number as a branch | Not supported; compiles, but the result cannot be read | [TYPES.md](TYPES.md#expressions-with-bound-values), `tests/live/types.rs` |
 | `diesel` command-line tool | Not supported; it has no extension point for other backends | [FEASIBILITY.md](FEASIBILITY.md) |
-| Schema helper, async, upsert | Not started | #12, #14, #17 |
+| Async | Not started | #14 |
+| `table!` declarations | Written by hand. Two catalog queries print the columns and the key, and name the columns without a mapping. | [SCHEMA.md](SCHEMA.md), `tests/live/schema.rs` |
+| Upsert | Not started | #17 |
 
 ## Transactions
 
