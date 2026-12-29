@@ -5,7 +5,7 @@ use diesel::connection::SimpleConnection;
 use diesel::prelude::*;
 use diesel::sql_types::Text;
 
-use crate::{Tables, connect, url};
+use crate::{Tables, clean_up, connect, url};
 
 #[derive(Debug, QueryableByName)]
 struct Line {
@@ -249,10 +249,7 @@ impl User {
 
 impl Drop for User {
     fn drop(&mut self) {
-        let dropped = connect().batch_execute(&format!("DROP USER `{}`", self.0));
-        if !std::thread::panicking() {
-            dropped.expect("drop user");
-        }
+        clean_up(&format!("DROP USER `{}`", self.0));
     }
 }
 
