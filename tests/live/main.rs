@@ -18,6 +18,7 @@ mod migrations;
 #[cfg(feature = "r2d2")]
 mod pool;
 mod transactions;
+mod type_audit;
 mod types;
 
 use diesel::connection::SimpleConnection;
