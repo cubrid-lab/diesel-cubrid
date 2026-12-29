@@ -20,7 +20,7 @@ Use a disposable database that you own:
 
 ```bash
 docker run -d --name diesel-cubrid-test -e CUBRID_DB=testdb -p 127.0.0.1:33000:33000 cubrid/cubrid:11.4
-CUBRID_TEST_URL=cubrid://dba:@localhost:33000/testdb cargo test --all-features --test live -- --ignored
+CUBRID_TEST_URL=cubrid://dba:@127.0.0.1:33000/testdb cargo test --all-features --test live -- --ignored
 ```
 
 Each test creates its own tables, whose names start with `dc_`, and drops them, also when it fails. A test never drops a table that it did not create: if a name is taken, it fails. The migration test also creates and drops `__diesel_schema_migrations`.

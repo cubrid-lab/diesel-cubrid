@@ -17,10 +17,10 @@ From an empty directory to a program that reads and writes a CUBRID table with D
 
 ```bash
 docker run -d --name cubrid-first-use -e CUBRID_DB=testdb -p 127.0.0.1:33000:33000 cubrid/cubrid:11.4
-until docker exec cubrid-first-use csql -u dba testdb -c "SELECT 1" > /dev/null 2>&1; do sleep 2; done
+until docker exec cubrid-first-use bash -c 'csql -u dba testdb -c "SELECT 1" && < /dev/tcp/127.0.0.1/33000' > /dev/null 2>&1; do sleep 2; done
 ```
 
-The second command returns when the database answers. The database `testdb` has the user `dba` without a password, so use it for trials only.
+The second command returns when the database answers and the broker, the process that programs connect to, accepts connections on port 33000. The database `testdb` has the user `dba` without a password, so use it for trials only.
 
 ## 2. Create a project
 
@@ -65,7 +65,7 @@ struct NewBook<'a> {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut conn = CubridConnection::establish("cubrid://dba:@localhost:33000/testdb")?;
+    let mut conn = CubridConnection::establish("cubrid://dba:@127.0.0.1:33000/testdb")?;
     conn.batch_execute(
         "CREATE TABLE books (
             id INT AUTO_INCREMENT PRIMARY KEY,
@@ -131,12 +131,14 @@ If the program stops halfway, the table stays. Step 5 removes it together with t
 ## 5. Remove the server
 
 ```bash
-docker rm -f cubrid-first-use
+docker rm -f -v cubrid-first-use
 ```
+
+`-v` also deletes the volume with the database.
 
 ## Your own database
 
-The URL is `cubrid://user:password@host:port/database`. The port is the one of the broker. Percent-encode reserved characters in the user name and the password: `p@ss` becomes `p%40ss`. `?timeout=30` limits each request to 30 seconds. Keep a real password out of the source, for example with `std::env::var("DATABASE_URL")`.
+The URL is `cubrid://user:password@host:port/database`. The port is the one of the broker. If `localhost` is refused although the server runs, write `127.0.0.1`: with a timeout, which is the default, the driver tries only the first address of a name ([cubrid-rs#126](https://github.com/cubrid-lab/cubrid-rs/issues/126)). Percent-encode reserved characters in the user name and the password: `p@ss` becomes `p%40ss`. `?timeout=30` limits each request to 30 seconds. Keep a real password out of the source, for example with `std::env::var("DATABASE_URL")`.
 
 ## Next
 

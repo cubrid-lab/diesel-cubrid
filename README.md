@@ -30,7 +30,7 @@ diesel::table! {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut conn = CubridConnection::establish("cubrid://dba:@localhost:33000/testdb")?;
+    let mut conn = CubridConnection::establish("cubrid://dba:@127.0.0.1:33000/testdb")?;
     diesel::insert_into(users::table).values(users::name.eq("Ada")).execute(&mut conn)?;
     let id = conn.last_insert_id()?;
     let names: Vec<String> = users::table.select(users::name).load(&mut conn)?;
