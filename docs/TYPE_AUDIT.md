@@ -1,6 +1,6 @@
 # Type audit
 
-What happens to the types that this crate does not map, and what it should do about them (#18). `tests/live/type_audit.rs` executes each case with cubrid-rs revision `0e490ac` and prints each value on a line that starts with `audit |`. Servers: 11.4.7.1995-f39ab8c and 11.2.9.0866-ef544a1, each with a database of the locale `en_US`, which is not UTF-8. Both gave the same results.
+What happens to the types that this crate does not map, and what it should do about them (#18). `tests/live/type_audit.rs` executes each case and prints each value on a line that starts with `audit |`. The results on this page were recorded with cubrid-rs revision `0e490ac`. CI repeats the tests with the pinned revision. Servers: 11.4.7.1995-f39ab8c and 11.2.9.0866-ef544a1, each with a database of the locale `en_US`, which is not UTF-8. Both gave the same results.
 
 The recommendations are proposals. None of them is implemented.
 

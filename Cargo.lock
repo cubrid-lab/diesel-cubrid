@@ -71,7 +71,7 @@ checksum = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
 [[package]]
 name = "cubrid-client"
 version = "0.1.0"
-source = "git+https://github.com/cubrid-lab/cubrid-rs?rev=0e490ac31c4c77f38c8cd5a9cd369e9f5ab6bd2d#0e490ac31c4c77f38c8cd5a9cd369e9f5ab6bd2d"
+source = "git+https://github.com/cubrid-lab/cubrid-rs?rev=d9c668530e12e88b10baee0f8e70a1686994bdc0#d9c668530e12e88b10baee0f8e70a1686994bdc0"
 dependencies = [
  "cubrid-protocol",
  "rustls",
@@ -82,7 +82,7 @@ dependencies = [
 [[package]]
 name = "cubrid-protocol"
 version = "0.1.0"
-source = "git+https://github.com/cubrid-lab/cubrid-rs?rev=0e490ac31c4c77f38c8cd5a9cd369e9f5ab6bd2d#0e490ac31c4c77f38c8cd5a9cd369e9f5ab6bd2d"
+source = "git+https://github.com/cubrid-lab/cubrid-rs?rev=d9c668530e12e88b10baee0f8e70a1686994bdc0#d9c668530e12e88b10baee0f8e70a1686994bdc0"
 dependencies = [
  "bytes",
  "thiserror",

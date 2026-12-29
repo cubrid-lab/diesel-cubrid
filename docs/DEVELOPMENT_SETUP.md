@@ -23,7 +23,7 @@ docker run -d --name diesel-cubrid-test -e CUBRID_DB=testdb -p 127.0.0.1:33000:3
 CUBRID_TEST_URL=cubrid://dba:@127.0.0.1:33000/testdb cargo test --all-features --test live -- --ignored
 ```
 
-Each test creates its own tables, whose names start with `dc_`, and drops them, also when it fails. A test never drops a table that it did not create: if a name is taken, it fails. The migration test also creates and drops `__diesel_schema_migrations`.
+Each test creates its own tables, whose names start with `dc_`, and drops them, also when it fails. A test never drops a table that it did not create: if a name is taken, it fails. The migration test also creates and drops `__diesel_schema_migrations`, and the test of `CALL` the user `dc_tx_call`.
 
 For every live result, record the server build, the `cubrid-rs` revision, the Diesel version, the Rust version and the OS. Keep connection strings out of issues and logs. See [SUPPORT_MATRIX.md](SUPPORT_MATRIX.md).
 
