@@ -175,7 +175,7 @@ fn merge() {
     assert_eq!((inserted, updated), (Ok(1), Ok(1)));
 }
 
-/// Which key `last_insert_id` returns after the statement updated a row. It is only printed.
+/// After the statement updated a row, `last_insert_id` returns a key that no row has.
 #[test]
 #[ignore = "needs CUBRID_TEST_URL"]
 fn generated_keys() {
@@ -183,14 +183,17 @@ fn generated_keys() {
     let conn = &mut connect();
     let sql = "INSERT INTO dc_upsert_keys (code, n) VALUES (?, 0) \
                ON DUPLICATE KEY UPDATE n = n + 1";
-    for (code, what) in [(10, "a new row"), (20, "a new row"), (10, "an update of row 1")] {
-        run(conn, sql, &[code]).unwrap();
-        println!("upsert | last_insert_id after {what} | {:?}", conn.last_insert_id());
+    let mut answers = Vec::new();
+    for code in [10, 20, 10, 30] {
+        let count = run(conn, sql, &[code]);
+        let key = conn.last_insert_id();
+        println!("upsert | last_insert_id | {key:?}");
+        answers.push((count, key));
     }
-    run(conn, sql, &[30]).unwrap();
-    println!("upsert | last_insert_id after a new row | {:?}", conn.last_insert_id());
     let stored = rows(conn);
     println!("upsert | rows | {stored:?}");
-    assert_eq!(stored.len(), 3);
-    assert_eq!(stored[0].2, Some(1));
+    // The third statement updated row 1. It used up key 3.
+    let wanted = [(1, 1), (1, 2), (2, 3), (1, 4)];
+    assert_eq!(answers, wanted.map(|(count, key)| (Ok(count), Ok(Some(key)))));
+    assert_eq!(stored, [(1, Some(10), Some(1)), (2, Some(20), Some(0)), (4, Some(30), Some(0))]);
 }

@@ -43,7 +43,7 @@ WHEN NOT MATCHED THEN INSERT (id, name) VALUES (s.id, s.name)
 
 ## Behavior
 
-`tests/live/upsert.rs` checks this on 11.4 and 11.2 in CI.
+Observed on 11.4.7.1995 and 11.2.9.0866. `tests/live/upsert.rs` repeats it in CI.
 
 | Statement | Case | Rows that `execute` returns | Result |
 |---|---|---|---|
@@ -62,7 +62,7 @@ WHEN NOT MATCHED THEN INSERT (id, name) VALUES (s.id, s.name)
 
 So a count of 2 does not mean two rows.
 
-- **Generated keys:** after `ON DUPLICATE KEY UPDATE` has updated a row, `last_insert_id()` returns TODO(ci). To be sure of the key, read the row with a query.
+- **Do not use `last_insert_id()` after an update.** When a statement leaves the key to the server and `ON DUPLICATE KEY UPDATE` updates a stored row, the server has already generated a key for the new row. `last_insert_id()` returns that key, and **no row has it**. In the test the row with key 1 was updated, the answer was 3, and the next new row got 4. Use the answer only if `execute` returned 1 for a statement with one row. Otherwise read the key with a query on the unique column.
 - **`MERGE` with two sessions:** both can find no row and insert. One of them then gets a `UniqueViolation` and can repeat the statement. This is an expectation, not a test result.
 
 ## When to look at this again

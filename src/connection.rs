@@ -42,6 +42,9 @@ impl CubridConnection {
     ///
     /// `None` means that this session has not generated a key yet. See
     /// `docs/GENERATED_KEYS.md` for inserts of several rows, failed inserts and rollbacks.
+    ///
+    /// After an `ON DUPLICATE KEY UPDATE` that updated a stored row, no row has the returned
+    /// key.
     pub fn last_insert_id(&mut self) -> QueryResult<Option<i64>> {
         let text = self.run("SELECT LAST_INSERT_ID()", Client::last_insert_id)?;
         if text.is_empty() {
