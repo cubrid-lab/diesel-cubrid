@@ -33,6 +33,17 @@ pub fn connect() -> CubridConnection {
     CubridConnection::establish(&url()).expect("connect")
 }
 
+/// Runs a statement that cleans up in a `Drop`. A failure is reported only when the test
+/// is not failing already, because a second panic would end the whole run.
+pub fn clean_up(statement: &str) {
+    let done = CubridConnection::establish(&url())
+        .map_err(|e| e.to_string())
+        .and_then(|mut conn| conn.batch_execute(statement).map_err(|e| e.to_string()));
+    if !std::thread::panicking() {
+        done.expect(statement);
+    }
+}
+
 /// Creates tables and drops them when the test ends, also after a panic.
 pub struct Tables(Vec<String>);
 
@@ -51,12 +62,8 @@ impl Tables {
 
 impl Drop for Tables {
     fn drop(&mut self) {
-        let mut conn = connect();
         for name in self.0.iter().rev() {
-            let dropped = conn.batch_execute(&format!("DROP TABLE {name}"));
-            if !std::thread::panicking() {
-                dropped.expect("drop table");
-            }
+            clean_up(&format!("DROP TABLE {name}"));
         }
     }
 }
