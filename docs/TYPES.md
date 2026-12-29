@@ -30,7 +30,7 @@ Reading widens where nothing can be lost: `i64` also reads `SMALLINT` and `INT`,
 - **`TIME`:** it stores whole seconds. A fraction is an error.
 - **`DATETIME`:** it stores milliseconds. Smaller digits are cut.
 - **Trailing spaces:** a `CHAR(n)` column pads its values with spaces.
-- **`JSON`:** the broker announces it as a character type, so a `JSON` column reads and writes as `Text`. The server normalizes spacing. On a database that was not created with a UTF-8 locale, the server changes text outside ASCII in it. There is no mapping to a JSON type yet.
+- **`JSON`:** the broker announces it as a character type, so a `JSON` column reads and writes as `Text`. The server normalizes spacing. On a database that was not created with a UTF-8 locale, the server changes text outside ASCII in it without an error, and changes it again each time the result is written back. Keep such text in a `VARCHAR` column there. There is no mapping to a JSON type yet.
 
 ## Expressions with bound values
 
