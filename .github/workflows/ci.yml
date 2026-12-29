@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    name: offline (${{ matrix.rust }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 1.88 is the rust-version in Cargo.toml.
+        rust: [stable, "1.88"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: ${{ matrix.rust }}
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+        if: matrix.rust == 'stable'
+      - run: cargo clippy --locked --all-features --all-targets -- -D warnings
+        if: matrix.rust == 'stable'
+      - run: cargo check --locked --no-default-features
+      - run: cargo test --locked --all-features
+
+  live:
+    name: live (CUBRID ${{ matrix.cubrid }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        cubrid: ["11.4", "11.2"]
+    services:
+      cubrid:
+        image: cubrid/cubrid:${{ matrix.cubrid }}
+        env:
+          CUBRID_DB: testdb
+        ports:
+          - 33000:33000
+        options: >-
+          --health-cmd "csql -u dba testdb -c 'SELECT 1'"
+          --health-interval 15s
+          --health-timeout 10s
+          --health-retries 10
+          --health-start-period 30s
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: stable
+      - name: Run live tests
+        env:
+          CUBRID_TEST_URL: cubrid://dba:@localhost:33000/testdb
+        run: |
+          set -euo pipefail
+          cargo test --locked --all-features --test live -- --ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/live.log"
+          grep -om1 'CUBRID [0-9.]*' "$RUNNER_TEMP/live.log" | tee -a "$GITHUB_STEP_SUMMARY"
+          # A job in which nothing ran is not a pass.
+          passed=$(awk '/^test result: ok\./ {n += $4} END {print n + 0}' "$RUNNER_TEMP/live.log")
+          echo "Live tests passed: $passed" | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ "$passed" -gt 0 ]]

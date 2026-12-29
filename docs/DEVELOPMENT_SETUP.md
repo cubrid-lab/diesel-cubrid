@@ -1,5 +1,28 @@
 # Development setup
 
-For planning contributions, clone this repository, read the [requirements](../PRD.md) and [feasibility findings](FEASIBILITY.md), and check relative document links and issue dependencies. No Rust installation or database is required for documentation work.
+Documentation work needs neither Rust nor a database. Check relative links.
 
-For future implementation, record the accepted scope first. Use the Rust toolchain that satisfies the highest `rust-version` among the pinned dependencies (Diesel 2.4.1 declares 1.88.0) and record the result of building with exactly that version. Use a disposable CUBRID 11.4 database (for example the `cubrid/cubrid:11.4` container bound to localhost), a dedicated account and uniquely named tables. Never run schema or cleanup statements against a database you do not own. Record the exact server, broker, `cubrid-rs` revision, Diesel version and OS for every live check. Use ephemeral credentials and keep connection strings out of issue logs. See [qualification criteria](SUPPORT_MATRIX.md).
+## Offline checks
+
+Use Rust 1.88.0, the version in `Cargo.toml`, and stable.
+
+```bash
+cargo fmt --check
+cargo clippy --all-features --all-targets -- -D warnings
+cargo test --all-features
+```
+
+The live tests show up as `ignored` here. That is not a pass.
+
+## Live tests
+
+Use a disposable database that you own:
+
+```bash
+docker run -d --name diesel-cubrid-test -e CUBRID_DB=testdb -p 127.0.0.1:33000:33000 cubrid/cubrid:11.4
+CUBRID_TEST_URL=cubrid://dba:@localhost:33000/testdb cargo test --all-features --test live -- --ignored
+```
+
+Each test creates its own tables, whose names start with `dc_`, and drops them, also when it fails. A test never drops a table that it did not create: if a name is taken, it fails. The migration test also creates and drops `__diesel_schema_migrations`.
+
+For every live result, record the server build, the `cubrid-rs` revision, the Diesel version, the Rust version and the OS. Keep connection strings out of issues and logs. See [SUPPORT_MATRIX.md](SUPPORT_MATRIX.md).

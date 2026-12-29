@@ -1,0 +1,1 @@
+CREATE TABLE dc_mig_two (id INT PRIMARY KEY);
