@@ -10,4 +10,4 @@ A maintainer records the decision date, context, options, tradeoffs and evidence
 | Transaction manager with savepoint rollback but no savepoint release | Proposed | Live savepoint behavior including nesting, failure and reuse after rollback | DIESEL-07 | `tests/live/transactions.rs`, [summary](../SUPPORT_MATRIX.md#transactions). A nested commit sends nothing. |
 | Generated key retrieval without `RETURNING` | Proposed | Live behavior of `LAST_INSERT_ID()` for single, multi-row and failed inserts on one session | DIESEL-09 | [Generated keys](../GENERATED_KEYS.md). Offers `last_insert_id`. |
 | Schema discovery and migration tooling boundary | Proposed | Demonstrated migration run on CUBRID without Diesel's command-line tool | DIESEL-12, DIESEL-13 | Migrations: [summary](../SUPPORT_MATRIX.md#migrations). Schema discovery is open. |
-| Async support strategy | Proposed | Cancellation-safe async driver release and a feasibility spike | DIESEL-14 | None yet. |
+| Async support strategy | Proposed | Cancellation-safe async driver release and a feasibility spike | DIESEL-14 | [Assessment](../ASYNC.md) from the source, without a spike. Recommends to defer. |
