@@ -12,7 +12,7 @@
 //! }
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! let mut conn = CubridConnection::establish("cubrid://dba:@localhost:33000/testdb")?;
+//! let mut conn = CubridConnection::establish("cubrid://dba:@127.0.0.1:33000/testdb")?;
 //! diesel::insert_into(users::table)
 //!     .values(users::name.eq("Ada"))
 //!     .execute(&mut conn)?;
@@ -66,7 +66,7 @@
 //! use diesel::r2d2::{ConnectionManager, Pool};
 //! use diesel_cubrid::CubridConnection;
 //!
-//! let manager = ConnectionManager::<CubridConnection>::new("cubrid://dba:@localhost:33000/testdb");
+//! let manager = ConnectionManager::<CubridConnection>::new("cubrid://dba:@127.0.0.1:33000/testdb");
 //! let pool = Pool::builder().max_size(8).test_on_check_out(true).build(manager)?;
 //! let mut conn = pool.get()?;
 //! # Ok(())

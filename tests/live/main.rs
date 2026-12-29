@@ -3,7 +3,7 @@
 //! They are ignored by default, so `cargo test` reports them as ignored, never as passed:
 //!
 //! ```text
-//! CUBRID_TEST_URL=cubrid://dba:@localhost:33000/testdb \
+//! CUBRID_TEST_URL=cubrid://dba:@127.0.0.1:33000/testdb \
 //!     cargo test --all-features --test live -- --ignored
 //! ```
 //!

@@ -138,7 +138,7 @@ docker rm -f -v cubrid-first-use
 
 ## Your own database
 
-The URL is `cubrid://user:password@host:port/database`. The port is the one of the broker. If `localhost` is refused although the server runs, write `127.0.0.1`: with a timeout, which is the default, the driver tries only the first address of a name ([cubrid-rs#126](https://github.com/cubrid-lab/cubrid-rs/issues/126)). Percent-encode reserved characters in the user name and the password: `p@ss` becomes `p%40ss`. `?timeout=30` limits each request to 30 seconds. Keep a real password out of the source, for example with `std::env::var("DATABASE_URL")`.
+The URL is `cubrid://user:password@host:port/database`. The port is the one of the broker. If `localhost` is refused although the server runs, write `127.0.0.1`: with a timeout, which is the default, the pinned driver revision tries only the first address of a name ([cubrid-rs#126](https://github.com/cubrid-lab/cubrid-rs/issues/126)). Percent-encode reserved characters in the user name and the password: `p@ss` becomes `p%40ss`. `?timeout=30` limits each request to 30 seconds. Keep a real password out of the source, for example with `std::env::var("DATABASE_URL")`.
 
 ## Next
 
