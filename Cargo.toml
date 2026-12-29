@@ -8,7 +8,8 @@ license = "MIT"
 repository = "https://github.com/cubrid-lab/diesel-cubrid"
 keywords = ["diesel", "cubrid", "database", "orm", "sql"]
 categories = ["database"]
-# The cubrid-rs crates are not on crates.io yet, so this crate cannot be published.
+# The cubrid-rs crates are not on crates.io yet, so this crate cannot be published. Remove this
+# line only when everything in docs/RELEASING.md is true.
 publish = false
 
 [dependencies]

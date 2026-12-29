@@ -30,13 +30,16 @@ Not exported to third-party backends in 2.4.1: the types of locking clauses. See
 
 ## Upgrade to a new Diesel minor
 
-One minor of this crate supports one minor of Diesel.
+One minor of this crate supports one minor of Diesel. An upgrade is one work item and one pull request.
 
 1. Read Diesel's changelog and migration guide for changes to the items above.
 2. Change `diesel` and `diesel_migrations` in `Cargo.toml` to `~2.N.P` and run `cargo check --all-features --all-targets`.
 3. For each new associated type of `SqlDialect`, add cases to `probes/dialect/cases.txt`, run them, and record the choice in DIALECT_EVIDENCE.md.
 4. Compare `connection/transaction_manager.rs` of both versions. The status rules for broken and rolled back connections must still match `src/transaction.rs`.
 5. Try each gap again. Diesel may have made one of them avoidable.
-6. Build with exactly the Rust version that the new Diesel declares, and update `rust-version`.
-7. Run the offline tests, the doc tests and the live tests on every server in [SUPPORT_MATRIX.md](SUPPORT_MATRIX.md).
-8. Update this file, SUPPORT_MATRIX.md and the crate's minor version.
+6. Build with exactly the Rust version that the new Diesel declares, and with the minor before it. If the minimum changed, change it in `rust-version`, in `.github/workflows/ci.yml` and in the documents that `git grep '1\.88'` finds. Try to build a project with the `r2d2` feature without the `cargo update` line of `scripts/check_consumer.sh`. If it builds, remove the line and the workaround in SUPPORT_MATRIX.md.
+7. Run the offline tests, the doc tests, `scripts/check_consumer.sh` and the live tests on every server in [SUPPORT_MATRIX.md](SUPPORT_MATRIX.md).
+8. Change the Diesel version in README.md, GETTING_STARTED.md and SUPPORT_MATRIX.md, and update this file with its links.
+9. The next release of this crate gets a new minor version. Its release note names the last version that works with the old Diesel minor.
+
+A Diesel patch release needs no change here: `~2.4.1` allows it, and new projects get it at once. `Cargo.lock` keeps CI on the old one, except for the clean consumer, which has no lock file. To test a patch everywhere, run `cargo update diesel diesel_derives diesel_migrations` in a pull request.
