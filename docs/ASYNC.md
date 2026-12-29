@@ -15,12 +15,14 @@ Until then, an async program can run a `CubridConnection`, or a pool of them, in
 
 ## Driver status
 
+"State" describes the pinned revision `0e490ac`. A later revision can differ.
+
 | Item | State | What it means here |
 |---|---|---|
 | [cubrid-rs#62](https://github.com/cubrid-lab/cubrid-rs/issues/62), a session after an interrupted request | Closed, fix is in `0e490ac` | A request marks the connection as broken before it sends anything and clears the mark after the last byte of the answer. A future that is dropped in between leaves a closed connection, never one with an old answer waiting in it. |
 | [cubrid-rs#60](https://github.com/cubrid-lab/cubrid-rs/issues/60), capacity of the async pool | Closed, fix is in `0e490ac` | Matters only to users of the `cubrid-pool` crate. A Diesel connection would use the pools of `diesel-async`. |
 | [cubrid-rs#74](https://github.com/cubrid-lab/cubrid-rs/issues/74), deadlines | Closed, fix is in `0e490ac` | `timeout` in the URL limits each request in the same way as in the synchronous client. |
-| [cubrid-rs#98](https://github.com/cubrid-lab/cubrid-rs/issues/98), transactions and statements that borrow the connection | Open, design accepted | Not needed. Diesel's transaction manager tracks the transaction itself. |
+| [cubrid-rs#98](https://github.com/cubrid-lab/cubrid-rs/issues/98), transactions and statements that borrow the connection | Not in `0e490ac` | Not needed, also when a later revision has them. Diesel's transaction manager tracks the transaction itself. |
 | Cancelling a statement on the server | `cubrid-tokio` has no function for it | A dropped future ends the client's side only. The server may go on with the statement, and the outcome of a write or a `COMMIT` is unknown. |
 | Publication | None of the `cubrid-rs` crates is on crates.io (checked 2026-12-29) | Blocks a release, not the development. |
 

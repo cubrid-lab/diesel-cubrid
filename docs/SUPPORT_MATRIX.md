@@ -33,7 +33,8 @@ Other server versions are not supported yet. The live tests also passed on 11.0.
 | `case_when` with a bound number as a branch | Not supported; compiles, but the result cannot be read | [TYPES.md](TYPES.md#expressions-with-bound-values), `tests/live/types.rs` |
 | `diesel` command-line tool | Not supported; it has no extension point for other backends | [FEASIBILITY.md](FEASIBILITY.md) |
 | Async | Not supported; deferred | [ASYNC.md](ASYNC.md) |
-| Schema helper, upsert | Not started | #12, #17 |
+| Schema helper | Not started | #12 |
+| Upsert | Not started | #17 |
 
 ## Transactions
 
