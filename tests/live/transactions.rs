@@ -10,7 +10,7 @@ use diesel::row::Row;
 use diesel::sql_types::{Integer, Text};
 use diesel_cubrid::{Cubrid, CubridConnection, CubridTransactionManager};
 
-use crate::{Tables, connect, url};
+use crate::{Tables, clean_up, connect, url};
 
 /// Each test has its own table, so the tests can run at the same time.
 macro_rules! items {
@@ -204,10 +204,7 @@ fn a_call_returns_its_value_and_is_committed() {
     struct User;
     impl Drop for User {
         fn drop(&mut self) {
-            let dropped = connect().batch_execute("DROP USER dc_tx_call");
-            if !std::thread::panicking() {
-                dropped.expect("drop user");
-            }
+            clean_up("DROP USER dc_tx_call");
         }
     }
     let mut conn = connect();
