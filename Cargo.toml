@@ -19,8 +19,8 @@ diesel = { version = "~2.4.1", default-features = false, features = [
     "i-implement-a-third-party-backend-and-opt-into-breaking-changes",
 ] }
 chrono = { version = "0.4.20", default-features = false, features = ["std"], optional = true }
-cubrid-client = { git = "https://github.com/cubrid-lab/cubrid-rs", rev = "0e490ac31c4c77f38c8cd5a9cd369e9f5ab6bd2d" }
-cubrid-protocol = { git = "https://github.com/cubrid-lab/cubrid-rs", rev = "0e490ac31c4c77f38c8cd5a9cd369e9f5ab6bd2d" }
+cubrid-client = { git = "https://github.com/cubrid-lab/cubrid-rs", rev = "d9c668530e12e88b10baee0f8e70a1686994bdc0" }
+cubrid-protocol = { git = "https://github.com/cubrid-lab/cubrid-rs", rev = "d9c668530e12e88b10baee0f8e70a1686994bdc0" }
 
 [features]
 default = []

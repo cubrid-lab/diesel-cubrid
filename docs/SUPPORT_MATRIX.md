@@ -2,17 +2,17 @@
 
 Status: pre-release. Released packages: none. Only combinations that were executed are listed.
 
-## Verified on 2026-12-28
+## Verified on 2026-12-29
 
 | Dimension | Verified |
 |---|---|
 | Diesel | 2.4.1 |
 | CUBRID server and broker | 11.4.7.1995 and 11.2.9.0866 (`cubrid/cubrid` containers, default parameters, `READ COMMITTED`) |
-| Driver | `cubrid-client` from cubrid-rs revision `0e490ac` |
+| Driver | `cubrid-client` from cubrid-rs revision `d9c6685` |
 | Rust | 1.88.0 and stable |
 | OS | Linux x86-64 |
 
-Other server versions are not supported yet. The live tests also passed on 11.0.17.0452 and 10.2.19.9052, but CI does not run them there.
+Other server versions are not supported yet. The live tests also passed on 11.0.17.0452 and 10.2.19.9052 with cubrid-rs revision `0e490ac`, but CI does not run them there.
 
 | Capability | State | Evidence |
 |---|---|---|
@@ -22,6 +22,7 @@ Other server versions are not supported yet. The live tests also passed on 11.0.
 | Insert of one or many rows, insert from select, update, delete | Works | `tests/live/crud.rs` |
 | Types | Works for the listed types. `sum` of `SMALLINT` and `INT` overflows in the type of the column. | [TYPES.md](TYPES.md), `tests/live/types.rs` |
 | Transactions and savepoints | Works | `tests/live/transactions.rs` |
+| `CALL` and `EVALUATE`, sent with `sql_query` or `batch_execute` | Works. Outside a transaction, the work of a `CALL` is committed. | `tests/live/transactions.rs` |
 | Errors | Works | [ERROR_CODES.md](ERROR_CODES.md), `tests/live/errors.rs` |
 | Generated keys | Works through `last_insert_id` | [GENERATED_KEYS.md](GENERATED_KEYS.md), `tests/live/keys.rs` |
 | Pool, feature `r2d2` | Works | `tests/live/pool.rs` |
@@ -33,7 +34,7 @@ Other server versions are not supported yet. The live tests also passed on 11.0.
 | `case_when` with a bound number as a branch | Not supported; compiles, but the result cannot be read | [TYPES.md](TYPES.md#expressions-with-bound-values), `tests/live/types.rs` |
 | `diesel` command-line tool | Not supported; it has no extension point for other backends | [FEASIBILITY.md](FEASIBILITY.md) |
 | Async | Not supported; deferred | [ASYNC.md](ASYNC.md) |
-| Schema helper | Not started | #12 |
+| `table!` declarations | Written by hand. Two catalog queries print the columns and the key, and name the columns without a mapping. | [SCHEMA.md](SCHEMA.md), `tests/live/schema.rs` |
 | Upsert | Not started | #17 |
 
 ## Transactions

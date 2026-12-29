@@ -13,12 +13,12 @@ Verified by `tests/live/types.rs` on 11.4.7.1995 and 11.2.9.0866, with `NULL` an
 | `Float` | `f32` | `FLOAT` | `Float` |
 | `Double` | `f64` | `DOUBLE` | `Double` |
 | `Text` | `String`, `&str` | `VARCHAR`, `CHAR` | `String` |
-| `Binary` | `Vec<u8>`, `&[u8]` | `BIT VARYING` | `Bytes` |
+| `Binary` | `Vec<u8>`, `&[u8]` | `BIT VARYING`, `BIT(n)` | `Bytes` |
 | `Date` | `chrono::NaiveDate` | `DATE` | `Date` |
 | `Time` | `chrono::NaiveTime` | `TIME` | `Time` |
 | `Timestamp` | `chrono::NaiveDateTime` | `DATETIME`, `TIMESTAMP` | `Datetime`, `Timestamp` |
 
-The last three need the `chrono` feature.
+The last three need the `chrono` feature. `BIT(n)` is covered by `tests/live/schema.rs`. [SCHEMA.md](SCHEMA.md) shows how to write a `table!` declaration and has a query that prints its columns.
 
 Reading widens where nothing can be lost: `i64` also reads `SMALLINT` and `INT`, `i32` also reads `SMALLINT`, and `f64` also reads `FLOAT`. This is needed because CUBRID returns `SUM` of an `INT` column as `INT`, while Diesel expects `BigInt`. Any other difference between the declared and the actual type is a deserialization error, with one exception for `NUMERIC` under [expressions with bound values](#expressions-with-bound-values).
 
@@ -30,7 +30,7 @@ Reading widens where nothing can be lost: `i64` also reads `SMALLINT` and `INT`,
 - **`TIME`:** it stores whole seconds. A fraction is an error.
 - **`DATETIME`:** it stores milliseconds. Smaller digits are cut.
 - **Trailing spaces:** a `CHAR(n)` column pads its values with spaces.
-- **`JSON`:** the broker announces it as a character type, so a `JSON` column reads and writes as `Text`. The server normalizes spacing. On a database that was not created with a UTF-8 locale, the server changes text outside ASCII in it. There is no mapping to a JSON type yet.
+- **`JSON`:** the broker announces it as a character type, so a `JSON` column reads and writes as `Text`. The server normalizes spacing. On a database that was not created with a UTF-8 locale, the server changes text outside ASCII in it without an error, and changes it again each time the result is written back. Keep such text in a `VARCHAR` column there. There is no mapping to a JSON type yet.
 
 ## Expressions with bound values
 
@@ -42,7 +42,7 @@ Diesel binds the 1 in `id + 1`. The server then does not know the type of the co
 
 ## Not supported
 
-`NUMERIC`, `DATETIMETZ`, `DATETIMELTZ`, `TIMESTAMPTZ`, `TIMESTAMPLTZ`, `SET`, `MULTISET`, `SEQUENCE`, `ENUM`, `BLOB` and `CLOB`. Reading one of these columns is a deserialization error, whatever type is declared. #18 decides about them.
+`NUMERIC`, `DATETIMETZ`, `DATETIMELTZ`, `TIMESTAMPTZ`, `TIMESTAMPLTZ`, `SET`, `MULTISET`, `SEQUENCE`, `ENUM`, `BLOB` and `CLOB`. Reading one of these columns is a deserialization error, whatever type is declared. [TYPE_AUDIT.md](TYPE_AUDIT.md) shows what the driver returns for them, how to read and write them through SQL functions, and which mapping it recommends.
 
 ## How values are bound
 
