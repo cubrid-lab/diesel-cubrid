@@ -276,15 +276,15 @@ macro_rules! use_table {
 #[ignore = "needs CUBRID_TEST_URL"]
 fn names_with_an_owner() {
     diesel::table! {
-        #[sql_name = "dc_schema_same"]
-        dba.ours (id) {
+        #[sql_name = "dba.dc_schema_same"]
+        ours (id) {
             id -> Integer,
             n -> Integer,
         }
     }
     diesel::table! {
-        #[sql_name = "dc_schema_same"]
-        dc_schema_user.theirs (id) {
+        #[sql_name = "dc_schema_user.dc_schema_same"]
+        theirs (id) {
             id -> Integer,
             n -> BigInt,
         }
@@ -302,21 +302,21 @@ fn names_with_an_owner() {
     use_table!(theirs, 5_000_000_000_i64);
 }
 
-/// The owner and the table in one name, for an owner whose name `table!` does not take.
+/// `table!` with an owner writes a column as `owner`.`table`.`column`, which CUBRID refuses.
 #[test]
 #[ignore = "needs CUBRID_TEST_URL"]
-fn owner_and_table_in_one_name() {
+fn an_owner_outside_sql_name_is_refused() {
     diesel::table! {
-        #[sql_name = "dc_schema_mod.dc_schema_one_name"]
-        one_name (id) {
+        dba.dc_schema_three_parts (id) {
             id -> Integer,
             n -> Integer,
         }
     }
-    let _user = User::create("dc_schema_mod");
-    let table = "dc_schema_mod.dc_schema_one_name";
+    let table = "dba.dc_schema_three_parts";
     let _tables = Tables::create(&[(table, "id INT PRIMARY KEY, n INT NOT NULL")]);
-    assert_eq!(columns("DC_SCHEMA_MOD", "dc_schema_one_name"), ["id -> Integer,", "n -> Integer,"]);
 
-    use_table!(one_name, 1_i32);
+    use dc_schema_three_parts::dsl;
+    let update = diesel::update(dsl::dc_schema_three_parts.filter(dsl::id.eq(1))).set(dsl::n.eq(2));
+    let error = update.execute(&mut connect()).unwrap_err().to_string();
+    assert!(error.contains(r#""dba" was not found"#), "{error}");
 }

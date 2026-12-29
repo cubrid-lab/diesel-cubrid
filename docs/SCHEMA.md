@@ -101,8 +101,9 @@ This crate puts backticks around each name, so reserved words, spaces and other 
 |---|---|
 | A reserved word of CUBRID, such as `select` or `order` | Write it as it is. |
 | A keyword of Rust such as `type`, a name with a space or another sign, or a column named like its table | Choose an identifier and put the real name in `#[sql_name = ".."]` above it. This works for columns and for the table. |
-| A table of another owner | `sales.books (id) { .. }` |
-| A table of another owner whose name is a keyword of Rust, such as `mod` | `#[sql_name = "mod.books"]` above `books (id) { .. }`. CUBRID reads the dot as the separator. |
+| A table of another owner | `#[sql_name = "sales.books"]` above `books (id) { .. }`. CUBRID reads the dot as the separator. |
+
+Do not write `sales.books (id) { .. }` for a table of another owner. Diesel then puts the owner before each column too, and CUBRID refuses that: an insert works, but an update fails with error -494, `Attribute "sales" was not found`.
 
 Two owners can have a table of the same name. In Rust, the names of the two modules must differ, so rename one:
 
@@ -113,8 +114,8 @@ diesel::table! {
     }
 }
 diesel::table! {
-    #[sql_name = "books"]
-    sales.sales_books (id) {
+    #[sql_name = "sales.books"]
+    sales_books (id) {
         id -> Integer,
     }
 }
