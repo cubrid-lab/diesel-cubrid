@@ -10,6 +10,8 @@ The backend, the connection, transactions, a pool and migrations work against CU
 
 ## Example
 
+[First use](docs/GETTING_STARTED.md) goes from an empty directory to a running program, with a disposable server. In short:
+
 ```toml
 [dependencies]
 diesel = { version = "~2.4.1", default-features = false }
@@ -28,7 +30,7 @@ diesel::table! {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut conn = CubridConnection::establish("cubrid://dba:@localhost:33000/testdb")?;
+    let mut conn = CubridConnection::establish("cubrid://dba:@127.0.0.1:33000/testdb")?;
     diesel::insert_into(users::table).values(users::name.eq("Ada")).execute(&mut conn)?;
     let id = conn.last_insert_id()?;
     let names: Vec<String> = users::table.select(users::name).load(&mut conn)?;
@@ -45,4 +47,4 @@ CUBRID has no `RETURNING`, so `returning` and `get_result` on an insert do not c
 | `r2d2` | connection pools through `diesel::r2d2` |
 | `tls` | TLS to brokers that run with `SSL=ON` |
 
-[Requirements](PRD.md) · [Feasibility findings](docs/FEASIBILITY.md) · [Architecture](docs/ARCHITECTURE.md) · [Development sequence](ROADMAP.md) · [Types](docs/TYPES.md) · [Errors](docs/ERROR_CODES.md) · [Contribute](CONTRIBUTING.md) · [MIT license](LICENSE)
+[Requirements](PRD.md) · [Feasibility findings](docs/FEASIBILITY.md) · [Architecture](docs/ARCHITECTURE.md) · [Development sequence](ROADMAP.md) · [Declaring tables](docs/SCHEMA.md) · [Types](docs/TYPES.md) · [Errors](docs/ERROR_CODES.md) · [Contribute](CONTRIBUTING.md) · [MIT license](LICENSE)

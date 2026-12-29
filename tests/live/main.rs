@@ -3,13 +3,13 @@
 //! They are ignored by default, so `cargo test` reports them as ignored, never as passed:
 //!
 //! ```text
-//! CUBRID_TEST_URL=cubrid://dba:@localhost:33000/testdb \
+//! CUBRID_TEST_URL=cubrid://dba:@127.0.0.1:33000/testdb \
 //!     cargo test --all-features --test live -- --ignored
 //! ```
 //!
 //! Each test creates tables whose names start with `dc_` and the name of the test, and
 //! drops them again. A table of that name that already exists makes the test fail instead of
-//! being replaced.
+//! being replaced. The tests in `schema.rs` do the same with users.
 
 mod crud;
 mod errors;
@@ -17,7 +17,10 @@ mod keys;
 mod migrations;
 #[cfg(feature = "r2d2")]
 mod pool;
+#[cfg(feature = "chrono")]
+mod schema;
 mod transactions;
+mod type_audit;
 mod types;
 mod upsert;
 
@@ -31,6 +34,17 @@ pub fn url() -> String {
 
 pub fn connect() -> CubridConnection {
     CubridConnection::establish(&url()).expect("connect")
+}
+
+/// Runs a statement that cleans up in a `Drop`. A failure is reported only when the test
+/// is not failing already, because a second panic would end the whole run.
+pub fn clean_up(statement: &str) {
+    let done = CubridConnection::establish(&url())
+        .map_err(|e| e.to_string())
+        .and_then(|mut conn| conn.batch_execute(statement).map_err(|e| e.to_string()));
+    if !std::thread::panicking() {
+        done.expect(statement);
+    }
 }
 
 /// Creates tables and drops them when the test ends, also after a panic.
@@ -51,12 +65,8 @@ impl Tables {
 
 impl Drop for Tables {
     fn drop(&mut self) {
-        let mut conn = connect();
         for name in self.0.iter().rev() {
-            let dropped = conn.batch_execute(&format!("DROP TABLE {name}"));
-            if !std::thread::panicking() {
-                dropped.expect("drop table");
-            }
+            clean_up(&format!("DROP TABLE {name}"));
         }
     }
 }
