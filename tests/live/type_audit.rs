@@ -67,15 +67,16 @@ impl Audit {
         results
     }
 
-    /// Prints the result of a statement in which `{t}` stands for the table. An error is a
-    /// result too.
-    fn show(&mut self, statement: &str, binds: &[Value]) {
+    /// Prints and returns the result of a statement in which `{t}` stands for the table. An
+    /// error is a result too.
+    fn show(&mut self, statement: &str, binds: &[Value]) -> String {
         let query = statement.replace("{t}", self.table);
         let shown = match self.client.query(&query, binds) {
             Ok(result) => format!("{:?}", result.rows),
             Err(error) => format!("error: {error}"),
         };
         println!("audit | {} | {statement} {binds:?} | {shown}", self.sql_type);
+        shown
     }
 }
 
@@ -106,6 +107,10 @@ fn assert_round_trips(results: &[RoundTrip], wanted: DataType) {
     }
 }
 
+fn assert_server_error(shown: &str, code: i32) {
+    assert!(shown.contains(&format!("server error {code}: ")), "{shown}");
+}
+
 #[test]
 #[ignore = "needs CUBRID_TEST_URL"]
 fn numeric() {
@@ -119,9 +124,9 @@ fn numeric() {
 
     // Too many digits, bound as text.
     audit.show("INSERT INTO {t} VALUES (201, ?)", &["1.23456".into()]);
-    audit.show("SELECT v FROM {t} WHERE id = 201", &[]);
-    audit.show("INSERT INTO {t} VALUES (202, ?)", &["1000000".into()]);
-    audit.show("SELECT SUM(v), AVG(v), v * 2 FROM {t} WHERE id = 1 GROUP BY v", &[]);
+    let rounded = audit.show("SELECT v FROM {t} WHERE id = 201", &[]);
+    let too_large = audit.show("INSERT INTO {t} VALUES (202, ?)", &["1000000".into()]);
+    let computed = audit.show("SELECT SUM(v), AVG(v), v * 2 FROM {t} WHERE id = 1 GROUP BY v", &[]);
     audit.show("SELECT CAST(v AS VARCHAR), CAST(v AS DOUBLE) FROM {t} WHERE id = 1", &[]);
 
     for results in [&small, &large, &tiny] {
@@ -132,6 +137,9 @@ fn numeric() {
     assert_eq!((small[1].parse(), small[2].parse()), (Ok(-0.0001), Ok(0.0)));
     assert_eq!(texts(&large), [digits.to_owned(), format!("-{digits}")]);
     assert!(texts(&tiny)[0].ends_with(&format!(".{digits}")));
+    assert_eq!(rounded, r#"[[String("1.2346")]]"#);
+    assert_server_error(&too_large, -494);
+    assert_eq!(computed, r#"[[String("1.5000"), Double(1.5), String("3.0000")]]"#);
 
     refused!(audit, Text => String, Double => f64, Integer => i32, BigInt => i64);
     // The way around it: every digit as text.
@@ -144,21 +152,27 @@ fn numeric() {
 #[test]
 #[ignore = "needs CUBRID_TEST_URL"]
 fn values_with_a_time_zone() {
-    let fold = ["EDT", "EST"]
-        .map(|name| format!("DATETIMETZ'2026-11-01 01:30:00.123 America/New_York {name}'"));
+    let fold = |literal: &str| {
+        ["EDT", "EST"].map(|name| literal.replace("{zone}", &format!("America/New_York {name}")))
+    };
+    let datetime_fold = fold("DATETIMETZ'2026-11-01 01:30:00.123 {zone}'");
+    let timestamp_fold = fold("TIMESTAMPTZ'2026-11-01 01:30:00 {zone}'");
     let mut datetime = Audit::new("dc_audit_datetimetz", "DATETIMETZ");
     let datetimes = datetime.round_trips(&[
         "DATETIMETZ'2026-12-28 10:00:00.123 -05:00'",
         "DATETIMETZ'2026-12-28 10:00:00.123 Asia/Seoul'",
-        &fold[0],
-        &fold[1],
+        &datetime_fold[0],
+        &datetime_fold[1],
     ]);
     let mut timestamp = Audit::new("dc_audit_timestamptz", "TIMESTAMPTZ");
     let timestamps = timestamp.round_trips(&[
         "TIMESTAMPTZ'2026-12-28 10:00:00 -05:00'",
         "TIMESTAMPTZ'2026-12-28 10:00:00 Asia/Seoul'",
+        &timestamp_fold[0],
+        &timestamp_fold[1],
     ]);
-    datetime.show("SELECT CAST(v AS DATETIME) FROM {t} WHERE id = 1", &[]);
+    // The session is at +09:00, but the value keeps its local time and loses the offset.
+    let local = datetime.show("SELECT CAST(v AS DATETIME) FROM {t} WHERE id = 1", &[]);
 
     for (results, wanted) in
         [(&datetimes, DataType::DatetimeTz), (&timestamps, DataType::TimestampTz)]
@@ -169,6 +183,8 @@ fn values_with_a_time_zone() {
     assert_eq!(texts(&timestamps)[0], "2026-12-28 10:00:00 -05:00");
     assert!(texts(&datetimes)[1].starts_with("2026-12-28 10:00:00.123 Asia/Seoul"));
     assert_ne!(datetimes[2].1, datetimes[3].1);
+    assert_ne!(timestamps[2].1, timestamps[3].1);
+    assert!(local.starts_with("[[Datetime {") && local.contains("hour: 10,"), "{local}");
     refused!(datetime, Text => String);
     refused!(timestamp, Text => String);
     #[cfg(feature = "chrono")]
@@ -206,6 +222,8 @@ fn values_in_the_session_time_zone() {
     }
 }
 
+/// The server changes text outside ASCII in a `JSON` column if the database has no UTF-8
+/// locale (`docs/TYPES.md`). The databases in CI have none.
 #[test]
 #[ignore = "needs CUBRID_TEST_URL"]
 fn json() {
@@ -220,13 +238,39 @@ fn json() {
         "'null'",
         "NULL",
     ]);
-    audit.show("INSERT INTO {t} VALUES (201, ?)", &["{not json".into()]);
-    audit.show("SELECT id FROM {t} WHERE v = ?", &[r#"{"a":[true,null,"x"],"b":1}"#.into()]);
+    let invalid = audit.show("INSERT INTO {t} VALUES (201, ?)", &["{not json".into()]);
+    let other_order = r#"{"a":[true,null,"x"],"b":1}"#;
+    let filtered = audit.show("SELECT id FROM {t} WHERE v = ?", &[other_order.into()]);
+    // A database without a UTF-8 locale counts bytes.
+    let length = diesel::select(sql::<Integer>("CHAR_LENGTH('한')")).get_result(&mut connect());
+    let utf8 = length == Ok(1);
+    println!("audit | JSON | CHAR_LENGTH('한') | {length:?}");
 
-    // The broker does not name the type. What happens to numbers is only printed.
-    assert_round_trips(&results[..2], DataType::String);
-    assert_eq!(texts(&results)[1], r#""한글""#);
-    assert_eq!(load!(audit, "v", Text => String), Ok(texts(&results)[0].clone()));
+    let values = texts(&results);
+    // ASCII text is kept on every database. The broker does not name the type.
+    assert_eq!(values[0], r#"{"b":1,"a":[true,null,"x"]}"#);
+    assert_round_trips(&results[..1], DataType::String);
+    assert_eq!(load!(audit, "v", Text => String).as_ref(), Ok(&values[0]));
+    // Other text is kept only with a UTF-8 locale. Without one, the value that is read is not the
+    // one that was written, and writing it back changes it again.
+    if utf8 {
+        assert_eq!(values[1], r#""한글""#);
+        assert_round_trips(&results[1..2], DataType::String);
+    } else {
+        assert_eq!(length, Ok(3));
+        assert_eq!(values[1], "\"\u{ed}??\u{ea}\u{b8}?\"");
+        assert!(matches!(&results[1].2, Ok(again) if *again != results[1].1), "{results:?}");
+    }
+    // Numbers. The one with 30 digits loses some.
+    let numbers = ["12345678901234567890", "1.2345678901234566e29", "[1.0,0.1,100.0]"];
+    assert_eq!(values[2..5], numbers);
+    assert_round_trips(&results[2..5], DataType::String);
+    // The same key twice.
+    assert_server_error(results[5].2.as_ref().unwrap_err(), -494);
+    // The JSON value null is not NULL.
+    assert_eq!((&results[6].1, &results[7].1), (&"null".into(), &Value::Null));
+    assert_server_error(&invalid, -494);
+    assert_eq!(filtered, "[]");
 }
 
 #[test]
@@ -238,10 +282,13 @@ fn collections() {
     let multisets = multiset.round_trips(&["{'한', 'b', '한'}"]);
     let mut sequence = Audit::new("dc_audit_sequence", "SEQUENCE(NUMERIC(5,2))");
     let sequences = sequence.round_trips(&["{2.5, NULL, 1, 2.5}"]);
-    set.show("SELECT e.x FROM {t} AS c, TABLE(c.v) AS e (x) WHERE c.id = 1", &[]);
-    set.show("SELECT CAST(v AS VARCHAR(20)) FROM {t} WHERE id = 1", &[]);
+    let elements = set.show("SELECT e.x FROM {t} AS c, TABLE(c.v) AS e (x) WHERE c.id = 1", &[]);
+    let text = set.show("SELECT CAST(v AS VARCHAR(20)) FROM {t} WHERE id = 1", &[]);
 
-    assert_round_trips(&sets[..1], DataType::Set);
+    assert_round_trips(&sets, DataType::Set);
+    assert_eq!(texts(&sets)[1..], ["{}", "NULL"]);
+    assert_eq!(elements, "[[Int(1)], [Int(2)], [Int(3)]]");
+    assert_server_error(&text, -494);
     assert_round_trips(&multisets, DataType::Multiset);
     assert_round_trips(&sequences, DataType::Sequence);
     assert_eq!(sets[0].1, Collection::new(CollectionKind::Set, [1, 2, 3]).into());
@@ -259,13 +306,18 @@ fn enumeration() {
     let mut audit = Audit::new("dc_audit_enum", "ENUM('red', 'yellow', 'blue')");
     let results = audit.round_trips(&["'yellow'", "3", "'red'", "NULL"]);
     audit.show("SELECT id FROM {t} WHERE v = ? ORDER BY id", &["yellow".into()]);
-    audit.show("SELECT v FROM {t} WHERE id < 100 ORDER BY v", &[]);
-    audit.show("SELECT v FROM {t} WHERE v < ? AND id < 100", &["yellow".into()]);
-    audit.show("INSERT INTO {t} VALUES (201, ?)", &["green".into()]);
+    let ordered = audit.show("SELECT v FROM {t} WHERE id < 100 ORDER BY v", &[]);
+    let less = audit.show("SELECT v FROM {t} WHERE v < ? AND id < 100", &["yellow".into()]);
+    let unknown = audit.show("INSERT INTO {t} VALUES (201, ?)", &["green".into()]);
     audit.show("SELECT v FROM {t} WHERE id = 201", &[]);
 
     assert_round_trips(&results, DataType::Enum);
     assert_eq!(texts(&results), ["yellow", "blue", "red", "NULL"]);
+    // Sorted by the place in the list, but compared with a bound text by the alphabet.
+    let by_place = r#"[[Null], [String("red")], [String("yellow")], [String("blue")]]"#;
+    assert_eq!(ordered, by_place);
+    assert_eq!(less, r#"[[String("blue")], [String("red")]]"#);
+    assert_server_error(&unknown, -181);
     refused!(audit, Text => String, SmallInt => i16);
     // The way around it.
     let text = load!(audit, "CAST(v AS VARCHAR(10))", Text => String);
