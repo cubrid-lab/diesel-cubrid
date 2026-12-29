@@ -32,7 +32,8 @@ Other server versions are not supported yet. The live tests also passed on 11.0.
 | `Bool` column or value as a condition, such as `filter(flag)` | Not supported; compiles, but 11.2 and 11.4 report a syntax error. Write `filter(flag.eq(true))`. | [TYPES.md](TYPES.md#differences-to-know), `tests/live/crud.rs` |
 | `case_when` with a bound number as a branch | Not supported; compiles, but the result cannot be read | [TYPES.md](TYPES.md#expressions-with-bound-values), `tests/live/types.rs` |
 | `diesel` command-line tool | Not supported; it has no extension point for other backends | [FEASIBILITY.md](FEASIBILITY.md) |
-| Schema helper, async, upsert | Not started | #12, #14, #17 |
+| Upsert | Diesel's functions are a compile error. CUBRID's own statements work through `sql_query`. | [UPSERT.md](UPSERT.md), `tests/live/upsert.rs` |
+| Schema helper, async | Not started | #12, #14 |
 
 ## Transactions
 

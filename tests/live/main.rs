@@ -19,6 +19,7 @@ mod migrations;
 mod pool;
 mod transactions;
 mod types;
+mod upsert;
 
 use diesel::connection::SimpleConnection;
 use diesel::prelude::*;

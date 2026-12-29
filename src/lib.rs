@@ -43,6 +43,7 @@
 //!
 //! It has no `ON CONFLICT` clause either. Its `ON DUPLICATE KEY UPDATE` reacts to every unique
 //! key of the table, not to the one that `on_conflict` names, so it is not used in its place.
+//! `docs/UPSERT.md` shows what to write instead.
 //!
 //! ```compile_fail,E0277
 //! # use diesel::prelude::*;
@@ -96,3 +97,62 @@ pub use query_builder::CubridQueryBuilder;
 pub use row::{CubridCursor, CubridField, CubridRow};
 pub use transaction::CubridTransactionManager;
 pub use value::{CubridBind, CubridBindCollector, CubridType, CubridValue};
+
+/// Compiles the example of the page with the doc tests.
+#[cfg(doctest)]
+#[doc = include_str!("../docs/UPSERT.md")]
+mod upsert {}
+
+/// Diesel's other upsert functions do not compile either.
+///
+/// The same insert without them does, so the errors below come from them:
+///
+/// ```no_run
+/// # use diesel::prelude::*;
+/// # diesel::table! { users (id) { id -> Integer, name -> Text, } }
+/// # let conn: &mut diesel_cubrid::CubridConnection = todo!();
+/// diesel::insert_into(users::table).values(users::name.eq("Ada")).execute(conn).unwrap();
+/// ```
+///
+/// ```compile_fail,E0277
+/// # use diesel::prelude::*;
+/// # diesel::table! { users (id) { id -> Integer, name -> Text, } }
+/// # let conn: &mut diesel_cubrid::CubridConnection = todo!();
+/// diesel::insert_into(users::table)
+///     .values(users::name.eq("Ada"))
+///     .on_conflict_do_nothing()
+///     .execute(conn)
+///     .unwrap();
+/// ```
+///
+/// ```compile_fail,E0277
+/// # use diesel::prelude::*;
+/// # diesel::table! { users (id) { id -> Integer, name -> Text, } }
+/// # let conn: &mut diesel_cubrid::CubridConnection = todo!();
+/// diesel::insert_into(users::table)
+///     .values(users::name.eq("Ada"))
+///     .on_conflict(users::id)
+///     .do_update()
+///     .set(users::name.eq(diesel::upsert::excluded(users::name)))
+///     .execute(conn)
+///     .unwrap();
+/// ```
+///
+/// ```compile_fail,E0277
+/// # use diesel::prelude::*;
+/// # diesel::table! { users (id) { id -> Integer, name -> Text, } }
+/// # let conn: &mut diesel_cubrid::CubridConnection = todo!();
+/// diesel::replace_into(users::table).values(users::name.eq("Ada")).execute(conn).unwrap();
+/// ```
+///
+/// ```compile_fail,E0277
+/// # use diesel::prelude::*;
+/// # diesel::table! { users (id) { id -> Integer, name -> Text, } }
+/// # let conn: &mut diesel_cubrid::CubridConnection = todo!();
+/// diesel::insert_or_ignore_into(users::table)
+///     .values(users::name.eq("Ada"))
+///     .execute(conn)
+///     .unwrap();
+/// ```
+#[cfg(doctest)]
+mod no_upsert {}
