@@ -2,12 +2,25 @@
 # Run a guide as a reader would: its `bash` blocks in order, with each `rust` block saved as
 # src/main.rs first. Every line of its `text` blocks must appear in the output.
 #
+# Containers that the guide started are removed, also after a failure. Others are left alone,
+# even if their name is the one that the guide wants.
+#
 # Usage: scripts/run_guide.sh docs/GETTING_STARTED.md
 set -euo pipefail
 
 guide=$(realpath "$1")
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+cleanup() {
+    # `docker run -d` prints the ID of the container that it created, and nothing on standard
+    # output when the name is taken.
+    if [[ -f "$work/output" ]]; then
+        grep -Ex '[0-9a-f]{64}' "$work/output" | while IFS= read -r id; do
+            docker rm -f -v "$id" > /dev/null 2>&1 || true
+        done || true
+    fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
 
 awk -v expected="$work/expected" '
     /^```/ && block != "" { if (block == "rust") print "END_OF_GUIDE_PROGRAM"; block = ""; next }
