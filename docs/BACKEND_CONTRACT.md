@@ -42,4 +42,4 @@ One minor of this crate supports one minor of Diesel. An upgrade is one work ite
 8. Change the Diesel version in README.md, GETTING_STARTED.md and SUPPORT_MATRIX.md, and update this file with its links.
 9. The next release of this crate gets a new minor version. Its release note names the last version that works with the old Diesel minor.
 
-A Diesel patch release needs no change here: `~2.4.1` allows it, and new projects get it at once. `Cargo.lock` keeps CI on the old one, except for the clean consumer, which has no lock file. To test a patch everywhere, run `cargo update diesel diesel_derives diesel_migrations` in a pull request.
+A Diesel patch release needs no change here: `~2.4.1` allows it, and new projects get it at once. `Cargo.lock` keeps CI on the old one, except for the clean consumer and the first-use guide, which have no lock file. To test a patch everywhere, run `cargo update diesel diesel_derives diesel_migrations` in a pull request.
