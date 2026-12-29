@@ -13,12 +13,12 @@ Verified by `tests/live/types.rs` on 11.4.7.1995 and 11.2.9.0866, with `NULL` an
 | `Float` | `f32` | `FLOAT` | `Float` |
 | `Double` | `f64` | `DOUBLE` | `Double` |
 | `Text` | `String`, `&str` | `VARCHAR`, `CHAR` | `String` |
-| `Binary` | `Vec<u8>`, `&[u8]` | `BIT VARYING` | `Bytes` |
+| `Binary` | `Vec<u8>`, `&[u8]` | `BIT VARYING`, `BIT(n)` | `Bytes` |
 | `Date` | `chrono::NaiveDate` | `DATE` | `Date` |
 | `Time` | `chrono::NaiveTime` | `TIME` | `Time` |
 | `Timestamp` | `chrono::NaiveDateTime` | `DATETIME`, `TIMESTAMP` | `Datetime`, `Timestamp` |
 
-The last three need the `chrono` feature.
+The last three need the `chrono` feature. `BIT(n)` is covered by `tests/live/schema.rs`. [SCHEMA.md](SCHEMA.md) shows how to write a `table!` declaration and has a query that prints its columns.
 
 Reading widens where nothing can be lost: `i64` also reads `SMALLINT` and `INT`, `i32` also reads `SMALLINT`, and `f64` also reads `FLOAT`. This is needed because CUBRID returns `SUM` of an `INT` column as `INT`, while Diesel expects `BigInt`. Any other difference between the declared and the actual type is a deserialization error, with one exception for `NUMERIC` under [expressions with bound values](#expressions-with-bound-values).
 

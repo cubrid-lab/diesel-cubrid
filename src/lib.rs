@@ -95,6 +95,11 @@ mod value;
 #[doc = include_str!("../docs/GETTING_STARTED.md")]
 mod getting_started {}
 
+/// Compiles the declarations of the page with the doc tests.
+#[cfg(doctest)]
+#[doc = include_str!("../docs/SCHEMA.md")]
+mod schema {}
+
 pub use backend::Cubrid;
 pub use connection::CubridConnection;
 pub use query_builder::CubridQueryBuilder;

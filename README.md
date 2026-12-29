@@ -47,4 +47,4 @@ CUBRID has no `RETURNING`, so `returning` and `get_result` on an insert do not c
 | `r2d2` | connection pools through `diesel::r2d2` |
 | `tls` | TLS to brokers that run with `SSL=ON` |
 
-[Requirements](PRD.md) · [Feasibility findings](docs/FEASIBILITY.md) · [Architecture](docs/ARCHITECTURE.md) · [Development sequence](ROADMAP.md) · [Types](docs/TYPES.md) · [Errors](docs/ERROR_CODES.md) · [Contribute](CONTRIBUTING.md) · [MIT license](LICENSE)
+[Requirements](PRD.md) · [Feasibility findings](docs/FEASIBILITY.md) · [Architecture](docs/ARCHITECTURE.md) · [Development sequence](ROADMAP.md) · [Declaring tables](docs/SCHEMA.md) · [Types](docs/TYPES.md) · [Errors](docs/ERROR_CODES.md) · [Contribute](CONTRIBUTING.md) · [MIT license](LICENSE)

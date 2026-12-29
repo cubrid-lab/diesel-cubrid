@@ -10,7 +10,7 @@ One crate, `diesel-cubrid`, supplies a Diesel `Backend` (`Cubrid`) and a synchro
 4. **Connection.** `establish` parses the URL, `LoadConnection` returns a cursor over the driver's materialized rows, `execute_returning_count` returns affected rows. A connection whose driver session was retired is marked broken and reports it to the pool hook.
 5. **Transactions.** A CUBRID-specific `TransactionManager` using savepoint creation and rollback only; nested commit does not emit a release statement. It uses the driver's autocommit mode, `commit` and `rollback`. The driver's `Transaction` type borrows the client until it ends, while Diesel begins and ends a transaction in separate calls on the same connection.
 6. **Errors.** Server error codes captured through the driver map to `DatabaseErrorKind`; unknown codes pass through with the server message.
-7. **Optional layers.** `R2D2Connection` behind the `r2d2` feature and migration support through Diesel's migration library exist. A catalog helper for `table!` declarations and async support are open work items.
+7. **Optional layers.** `R2D2Connection` behind the `r2d2` feature and migration support through Diesel's migration library exist. There is no catalog helper: [SCHEMA.md](SCHEMA.md) has queries for `table!` declarations. Async support is an open work item.
 
 ## Boundaries
 
