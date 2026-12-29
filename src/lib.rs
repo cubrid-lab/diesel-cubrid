@@ -90,6 +90,11 @@ mod transaction;
 mod types;
 mod value;
 
+/// Compiles the program of the guide with the doc tests. CI also runs it against a server.
+#[cfg(doctest)]
+#[doc = include_str!("../docs/GETTING_STARTED.md")]
+mod getting_started {}
+
 pub use backend::Cubrid;
 pub use connection::CubridConnection;
 pub use query_builder::CubridQueryBuilder;

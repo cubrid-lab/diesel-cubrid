@@ -10,6 +10,8 @@ The backend, the connection, transactions, a pool and migrations work against CU
 
 ## Example
 
+[First use](docs/GETTING_STARTED.md) goes from an empty directory to a running program, with a disposable server. In short:
+
 ```toml
 [dependencies]
 diesel = { version = "~2.4.1", default-features = false }
