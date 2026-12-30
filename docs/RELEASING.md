@@ -2,7 +2,7 @@
 
 **Status: blocked.** Nothing is published and no version is tagged. The `cubrid-client` and `cubrid-protocol` crates, which this crate needs, are not on crates.io (checked 2026-12-29).
 
-This page lists what has to be true before a version is published. It does not authorize a release. A maintainer starts each release as its own work item.
+This page lists what has to be true before a version is published. The maintainer (@yeongseon) accepted the list on 2026-12-30 in [#31](https://github.com/cubrid-lab/diesel-cubrid/pull/31). It does not authorize a release. A maintainer starts each release as its own work item.
 
 ## What stops a publication today
 
