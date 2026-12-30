@@ -6,7 +6,7 @@ A Rust developer who uses [Diesel](https://diesel.rs) can keep Diesel's query DS
 
 ## Status
 
-The backend, the connection, transactions, a pool and migrations work against CUBRID 11.4 and 11.2. There is no release yet: the crate cannot be published before the `cubrid-rs` crates are. [Compatibility](docs/SUPPORT_MATRIX.md) lists what was run and what is not supported.
+The backend, the connection, transactions, a pool and migrations work against CUBRID 11.4 and 11.2. There is no release yet: the crate [cannot be published](docs/RELEASING.md) before the `cubrid-rs` crates are. [Compatibility](docs/SUPPORT_MATRIX.md) lists what was run and what is not supported.
 
 ## Example
 
