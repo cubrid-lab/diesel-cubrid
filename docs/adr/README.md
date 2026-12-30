@@ -1,6 +1,6 @@
 # Decision record index
 
-A maintainer records the decision date, context, options, tradeoffs and evidence before marking an entry accepted. Replaced decisions remain discoverable. Nothing below is accepted. Where evidence exists, the last column links it.
+A maintainer records the decision date, context, options, tradeoffs and evidence before marking an entry accepted. Replaced decisions remain discoverable. Only entries with a date are decided. Where evidence exists, the last column links it.
 
 | Decision awaiting evidence | State | Required evidence | Work item | Evidence and what the code does |
 |---|---|---|---|---|
@@ -10,4 +10,4 @@ A maintainer records the decision date, context, options, tradeoffs and evidence
 | Transaction manager with savepoint rollback but no savepoint release | Proposed | Live savepoint behavior including nesting, failure and reuse after rollback | DIESEL-07 | `tests/live/transactions.rs`, [summary](../SUPPORT_MATRIX.md#transactions). A nested commit sends nothing. |
 | Generated key retrieval without `RETURNING` | Proposed | Live behavior of `LAST_INSERT_ID()` for single, multi-row and failed inserts on one session | DIESEL-09 | [Generated keys](../GENERATED_KEYS.md). Offers `last_insert_id`. |
 | Schema discovery and migration tooling boundary | Proposed | Demonstrated migration run on CUBRID without Diesel's command-line tool | DIESEL-12, DIESEL-13 | Migrations: [summary](../SUPPORT_MATRIX.md#migrations). Schema discovery: [two catalog queries](../SCHEMA.md) and no helper, as a recommendation. |
-| Async support strategy | Proposed | Cancellation-safe async driver release and a feasibility spike | DIESEL-14 | None yet. |
+| Async support strategy | Deferred, 2026-12-30 ([#21](https://github.com/cubrid-lab/diesel-cubrid/pull/21)) | Cancellation-safe async driver release and a feasibility spike | DIESEL-14 | [Assessment](../ASYNC.md) from the source, without a spike. |
