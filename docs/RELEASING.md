@@ -26,7 +26,7 @@ All of them have to be true for the same commit, the candidate.
 | 4 | Each CI job passes on the candidate: offline, clean consumer, live and first-use guide. | The live jobs report the server build and how many tests passed. A skipped job is not a pass. |
 | 5 | The packed crate builds. | `cargo package` with the declared Rust version. Change `scripts/check_consumer.sh` to use the unpacked `.crate` file instead of a copy of its files, and run it. |
 | 6 | The [support matrix](SUPPORT_MATRIX.md) names only what CI ran on the candidate: Diesel, driver, Rust and server builds. What was not run, such as TLS today, is named as not run. | Compare it with the job summaries. |
-| 7 | The README and the [first-use guide](GETTING_STARTED.md) install the crate from crates.io instead of git. | Review of the candidate |
+| 7 | The README and the [first-use guide](GETTING_STARTED.md) install the crate from crates.io instead of git. | Review of the candidate. The guide job cannot install it from there before the publication: change `scripts/run_guide.sh` to use the unpacked `.crate` file of precondition 5. Step 3 below repeats the guide with the published version. |
 | 8 | The candidate had an independent review, as [AGENTS.md](../AGENTS.md) asks for release notes and public APIs, and a maintainer approved its commit and its release note in writing. | Links in the release work item |
 
 ## Order
