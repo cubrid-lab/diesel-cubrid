@@ -2,7 +2,9 @@
 
 Assessment for #14, written on 2026-12-29 from the source of `diesel-async` 0.10.1, cubrid-rs revision `0e490ac` (the one that `Cargo.toml` pins) and this crate. Nothing on this page was run against a server, and the repository contains no async code.
 
-## Recommendation: defer
+## Decision: deferred
+
+Decided on 2026-12-30 by the maintainer (@yeongseon) in [#21](https://github.com/cubrid-lab/diesel-cubrid/pull/21).
 
 No driver defect blocks an async connection any more. It should still wait, for these reasons:
 
