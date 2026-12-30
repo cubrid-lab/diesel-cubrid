@@ -18,7 +18,7 @@ Each row is one associated type of Diesel's `SqlDialect`. The last column names 
 | Associated type | Choice | Cases |
 |---|---|---|
 | `ReturningClause` | `DoesNotSupportReturningClause` | `returning-*` |
-| `OnConflictClause` | `DoesNotSupportOnConflictClause`. `ON DUPLICATE KEY UPDATE` and `REPLACE` exist, but react to every unique key instead of a named one. Upsert is open in #17. | `on-conflict*`, `on-duplicate-key*`, `insert-ignore`, `replace-into` |
+| `OnConflictClause` | `DoesNotSupportOnConflictClause`. `ON DUPLICATE KEY UPDATE` and `REPLACE` exist, but react to every unique key instead of a named one. See [UPSERT.md](UPSERT.md). | `on-conflict*`, `on-duplicate-key*`, `insert-ignore`, `replace-into` |
 | `InsertWithDefaultKeyword` | `IsoSqlDefaultKeyword` | `default-keyword*` |
 | `BatchInsertSupport` | `PostgresLikeBatchInsertSupport`, Diesel's name for `VALUES (..), (DEFAULT, ..)` | `multi-row-insert` |
 | `BatchUpdateSupport` | `DoesNotSupportBatchUpdate`. `UPDATE .. JOIN` works but is not a form Diesel generates. | `update-from`, `update-join` |

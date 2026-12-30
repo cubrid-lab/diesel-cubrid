@@ -22,6 +22,7 @@ mod schema;
 mod transactions;
 mod type_audit;
 mod types;
+mod upsert;
 
 use diesel::connection::SimpleConnection;
 use diesel::prelude::*;

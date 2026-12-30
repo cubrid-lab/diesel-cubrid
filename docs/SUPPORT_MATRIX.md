@@ -34,8 +34,8 @@ Other server versions are not supported yet. The live tests also passed on 11.0.
 | `case_when` with a bound number as a branch | Not supported; compiles, but the result cannot be read | [TYPES.md](TYPES.md#expressions-with-bound-values), `tests/live/types.rs` |
 | `diesel` command-line tool | Not supported; it has no extension point for other backends | [FEASIBILITY.md](FEASIBILITY.md) |
 | Async | Not supported; deferred | [ASYNC.md](ASYNC.md) |
+| Upsert | Diesel's functions are a compile error. CUBRID's own statements work through `sql_query`. | [UPSERT.md](UPSERT.md), `tests/live/upsert.rs` |
 | `table!` declarations | Written by hand. Two catalog queries print the columns and the key, and name the columns without a mapping. | [SCHEMA.md](SCHEMA.md), `tests/live/schema.rs` |
-| Upsert | Not started | #17 |
 
 ## Transactions
 

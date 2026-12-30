@@ -4,7 +4,7 @@ One crate, `diesel-cubrid`, supplies a Diesel `Backend` (`Cubrid`) and a synchro
 
 ## Layers
 
-1. **Dialect and query builder.** A `SqlDialect` selection that disables unsupported features by type (no `RETURNING`; no upsert until DIESEL-17 decides) and a query builder that quotes identifiers and emits one positional placeholder style that the driver path accepts.
+1. **Dialect and query builder.** A `SqlDialect` selection that disables unsupported features by type (no `RETURNING`; no [upsert](UPSERT.md)) and a query builder that quotes identifiers and emits one positional placeholder style that the driver path accepts.
 2. **Types.** `TypeMetadata` is an enum owned by this crate; `HasSqlType`, `FromSql` and `ToSql` convert between Diesel SQL types and the driver's value representation. Types the driver only carries as strings or bytes are not exposed as typed support until verified.
 3. **Bind collection.** A bind collector that stores each bound value with its type metadata, then hands typed values to the driver. The driver binds on the server, so this crate has no escaping routine. See [TYPES.md](TYPES.md#how-values-are-bound).
 4. **Connection.** `establish` parses the URL, `LoadConnection` returns a cursor over the driver's materialized rows, `execute_returning_count` returns affected rows. A connection whose driver session was retired is marked broken and reports it to the pool hook.
