@@ -14,6 +14,14 @@ cargo test --all-features
 
 The live tests show up as `ignored` here. That is not a pass.
 
+## Clean consumer
+
+CI also builds and runs two new projects outside the repository, one without features and one with all of them. They use the declared Rust version, a new `Cargo.lock` and only the files that would be in the package. No database is needed:
+
+```bash
+rustup run --install 1.88 scripts/check_consumer.sh
+```
+
 ## Live tests
 
 Use a disposable database that you own:
