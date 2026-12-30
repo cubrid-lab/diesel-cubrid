@@ -23,6 +23,6 @@ Each row is one independently scoped work item. Keys are planning references; th
 | 17 | DIESEL-17 — research: decide Diesel upsert support for CUBRID | #17 | low | M | DIESEL-04, DIESEL-10 |
 | 18 | DIESEL-18 — research: audit type fidelity for NUMERIC, timezone, JSON, collection and LOB types | #18 | medium | L | DIESEL-05 |
 
-Release decisions belong to this repository. Select a small verified slice per 0.x release; no API-freeze or 1.0 commitment. No Diesel minor, CUBRID version or Rust version is supported until it has been built and run. Publication waits for the `cubrid-rs` crates to be published.
+Release decisions belong to this repository. Select a small verified slice per 0.x release; no API-freeze or 1.0 commitment. No Diesel minor, CUBRID version or Rust version is supported until it has been built and run. Publication waits for the `cubrid-rs` crates to be published and for the other [release preconditions](docs/RELEASING.md).
 
 [Feasibility findings](docs/FEASIBILITY.md) · [Compatibility](docs/SUPPORT_MATRIX.md)

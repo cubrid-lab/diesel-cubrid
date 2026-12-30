@@ -36,6 +36,19 @@ jobs:
       - run: cargo check --locked --no-default-features
       - run: cargo test --locked --all-features
 
+  consumer:
+    name: clean consumer (Rust 1.88)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f # master
+        with:
+          toolchain: "1.88"
+      - run: scripts/check_consumer.sh
+
   live:
     name: live (CUBRID ${{ matrix.cubrid }})
     runs-on: ubuntu-latest
