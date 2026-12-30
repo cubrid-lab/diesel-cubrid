@@ -1,6 +1,6 @@
 # Upsert
 
-Diesel's upsert functions do not compile with this crate: `on_conflict`, `on_conflict_do_nothing`, `do_update`, `replace_into` and `insert_or_ignore_into`. Send CUBRID's own statements with `sql_query` instead (#17).
+Diesel's upsert functions do not compile with this crate: `on_conflict`, `on_conflict_do_nothing`, `do_update`, `replace_into` and `insert_or_ignore_into`. Send CUBRID's own statements with `sql_query` instead (#17). Decided on 2026-12-30 by the maintainer (@yeongseon) in [#24](https://github.com/cubrid-lab/diesel-cubrid/pull/24).
 
 ## Why not translate them
 
