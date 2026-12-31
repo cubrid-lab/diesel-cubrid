@@ -13,6 +13,14 @@
 - If adding temporary tooling, identify its purpose, owner, local issue, evidence location and removal/review trigger. Prefer one-off manual execution over permanent CI for one-off work; justify new ongoing CI/test cost. Preserve stable supported tools and existing required checks.
 - Before readiness and merge, recheck the base, head, focused diff, dependencies, actual CI/review results and unresolved findings. A skipped/stale/rate-limited bot review is not evidence of review. Preserve the repository's existing CI, security, contributor, independent review and release requirements; this guidance adds no new required check or merge authority.
 
+**Verify the PR on GitHub.** Compare the base selector with the repository's
+current default branch and inspect Files changed. With GitHub CLI, use
+`gh repo view OWNER/REPO --json defaultBranchRef` and
+`gh pr view NUMBER --repo OWNER/REPO --json baseRefName,headRefOid,isDraft`.
+If the base differs, stop and confirm the documented exception. If the PR is
+a draft or a prerequisite is open, wait. Repeat after retargeting or a new
+commit and verify the diff, checks and review on the displayed commit.
+
 Read the PRD, feasibility findings, roadmap and local contributor guide before changing behavior. Releases start under separately authorized work items. [Development setup](docs/DEVELOPMENT_SETUP.md) lists the checks to run.
 
 Preserve the project boundary: this is a backend for Diesel, not a separate ORM. Keep Diesel's public API and user experience. Where CUBRID cannot honor a Diesel contract, record the gap and fail explicitly.
