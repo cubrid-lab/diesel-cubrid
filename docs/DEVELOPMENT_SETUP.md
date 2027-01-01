@@ -24,10 +24,10 @@ rustup run --install 1.88 scripts/check_consumer.sh
 
 ## Live tests
 
-Use a disposable database that you own:
+Use a database that you own, such as the local one that `make try` starts:
 
 ```bash
-docker run -d --name diesel-cubrid-test -e CUBRID_DB=testdb -p 127.0.0.1:33000:33000 cubrid/cubrid:11.4
+make try
 CUBRID_TEST_URL=cubrid://dba:@127.0.0.1:33000/testdb cargo test --all-features --test live -- --ignored
 ```
 
