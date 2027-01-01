@@ -28,3 +28,18 @@ Human-only and human-directed AI-assisted contributions are equally welcome unde
 External or maintainer-operated autonomous agents may participate only on explicitly authorized, narrowly scoped, non-reserved local issues with an accountable human operator and a verified GitHub assignee. Check ownership and overlapping PRs, record acceptance criteria, affected files, non-goals and stop conditions before work, and stop when scope, permission, safety or evidence is uncertain. This is not authorization for other work, workflow privileges, merge or release. Report material agent involvement, actual checks and results, omitted checks, residual risks and the extent of human verification truthfully. No evaluation score or author/self-review replaces applicable CI, independent review or required human approval; a separate agent review may satisfy an existing independent-review requirement only where local policy permits, never a required human approval.
 
 Preserve the Diesel backend API contract, feasibility boundary, independently written tests and actual CUBRID evidence. Existing local engineering, testing, security, review and release requirements remain unchanged. Record and review actual evidence from a bounded pilot before expanding autonomous participation.
+
+## Run CUBRID locally
+
+You need Docker with Compose v2 and `make`.
+
+```bash
+make try                             # start CUBRID, wait for it and run a first query
+make csql                            # open CUBRID's SQL shell; ;exit leaves it
+make csql SQL="SELECT VERSION()"     # run one statement
+make docker-down                     # stop it and keep the data
+```
+
+If port 33000 is taken, add `CUBRID_TEST_PORT=33522`, or any free port, to each command.
+Tests and examples that connect to this server need the same port in their own setting.
+The database is `testdb`, the user is `dba` and the password is empty.
