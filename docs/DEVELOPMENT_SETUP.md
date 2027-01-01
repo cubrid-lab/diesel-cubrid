@@ -24,11 +24,11 @@ rustup run --install 1.88 scripts/check_consumer.sh
 
 ## Live tests
 
-Use a disposable database that you own:
+Use a database that you own, such as the local one that `make try` starts:
 
 ```bash
-docker run -d --name diesel-cubrid-test -e CUBRID_DB=testdb -p 127.0.0.1:33000:33000 cubrid/cubrid:11.4
-CUBRID_TEST_URL=cubrid://dba:@127.0.0.1:33000/testdb cargo test --all-features --test live -- --ignored
+make try
+CUBRID_TEST_URL=cubrid://dba:@127.0.0.1:${CUBRID_TEST_PORT:-33000}/testdb cargo test --all-features --test live -- --ignored
 ```
 
 Each test creates its own tables, whose names start with `dc_`, and drops them, also when it fails. A test never drops a table that it did not create: if a name is taken, it fails. The migration test also creates and drops `__diesel_schema_migrations`, and the test of `CALL` the user `dc_tx_call`.
