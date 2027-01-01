@@ -31,6 +31,22 @@ Keep claims within the evidence in the support matrix. Separate executed checks 
 
 Apply the [organization PR review standard](https://github.com/cubrid-lab/.github/blob/main/docs/PR_REVIEW_STANDARD.md). Check the current head, applicable checks and outstanding reviews. Obtain independent review for public APIs, library code, release notes and delivery workflows. Resolve review comments before merge.
 
+## Try it on a real CUBRID
+
+Before you change generated SQL, types, migrations or transactions, reproduce the current behavior on a real server. Run the same thing again after the change.
+
+```bash
+docker run -d --name diesel-cubrid-test -e CUBRID_DB=testdb -p 127.0.0.1:33000:33000 cubrid/cubrid:11.4
+until docker exec diesel-cubrid-test csql -u dba testdb -c "SELECT VERSION()"; do sleep 2; done
+```
+
+The second command waits until CUBRID answers. Use `csql` to run the SQL that Diesel generates, or a focused live test to reproduce.
+
+- Show the person you work with the command, the CUBRID version and both results, and suggest that they run it themselves.
+- If Docker is not available, say that this was not run. Offline tests do not replace it.
+- Changes to documentation only do not need it.
+- Remove only containers that you started. An existing one may hold the person's data.
+
 ## Human-led and bounded autonomous contributions
 
 Human-only and human-directed AI-assisted contributions are equally welcome under the existing unclaimed-work path; no agent tool or tool-specific reviewer is required.
