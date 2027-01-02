@@ -257,3 +257,57 @@ mod chrono_types {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use cubrid_protocol::constants::DataType;
+
+    use super::*;
+
+    fn read<T, ST>(value: &Value, column_type: DataType) -> deserialize::Result<T>
+    where
+        T: FromSql<ST, Cubrid>,
+    {
+        T::from_sql(CubridValue::new(value, column_type))
+    }
+
+    // Reading widens a narrower server value losslessly: a SMALLINT can be
+    // read as i32 or i64, an INTEGER as i64, and a FLOAT as f64. This is
+    // what lets an expression the server types narrowly (for example SUM
+    // over an INTEGER column) fill the wider type Diesel declares.
+    #[test]
+    fn numeric_values_widen_without_a_database() {
+        assert_eq!(read::<i32, Integer>(&Value::Short(-7), DataType::Short).unwrap(), -7);
+        assert_eq!(
+            read::<i64, BigInt>(&Value::Short(i16::MAX), DataType::Short).unwrap(),
+            i64::from(i16::MAX)
+        );
+        assert_eq!(
+            read::<i64, BigInt>(&Value::Int(i32::MIN), DataType::Int).unwrap(),
+            i64::from(i32::MIN)
+        );
+        assert_eq!(read::<f64, Double>(&Value::Float(1.5), DataType::Float).unwrap(), 1.5);
+        // Exact-width reads keep working alongside the widening ones.
+        assert_eq!(read::<i16, SmallInt>(&Value::Short(3), DataType::Short).unwrap(), 3);
+        assert_eq!(read::<f32, Float>(&Value::Float(-0.25), DataType::Float).unwrap(), -0.25);
+    }
+
+    // The reverse direction is rejected by variant, even when the particular
+    // value would fit, so a wider column is never silently truncated. The
+    // error names the column and wanted types only, never the value, which
+    // may be private.
+    #[test]
+    fn numeric_values_do_not_narrow_and_errors_hide_the_value() {
+        let messages = [
+            read::<i16, SmallInt>(&Value::Int(424_242), DataType::Int).unwrap_err().to_string(),
+            read::<i32, Integer>(&Value::Long(424_242), DataType::Bigint).unwrap_err().to_string(),
+            read::<f32, Float>(&Value::Double(424_242.5), DataType::Double)
+                .unwrap_err()
+                .to_string(),
+        ];
+        for message in messages {
+            assert!(!message.contains("424242"), "error leaked the value: {message}");
+            assert!(message.contains("cannot read"), "{message}");
+        }
+    }
+}
